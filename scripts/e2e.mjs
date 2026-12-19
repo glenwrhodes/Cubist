@@ -4,6 +4,9 @@
 //
 //   npm run e2e
 import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { nextFrame, withApp } from "./browser.mjs";
 
 const shot = (page, name) => page.screenshot({ path: `screenshots/e2e-${name}.png` });
@@ -648,5 +651,122 @@ await withApp(async (page) => {
   await clickAt(await facePos(-6, 2, 5, "+y"), "top of the blue block", "right");
   assert.deepEqual([await voxel(-6, 2, 5), await voxel(5, 2, 5)], [undefined, undefined], "right-click removed both blues");
 });
+
+// --- Fresh page: Save and Open -------------------------------------------------------
+const tmp = mkdtempSync(join(tmpdir(), "cubist-e2e-"));
+try {
+  await withApp(async (page) => {
+    const api = (expr, ...args) => page.evaluate(expr, ...args);
+    const voxels = () => api(() => window.cubist.voxels());
+    const undoDepth = () => api(() => window.cubist.undoDepth);
+    const floorPos = (x, z) => api(([x, z]) => window.cubist.floorScreenPos(x, z), [x, z]);
+    const facePos = (x, y, z, f) => api(([x, y, z, f]) => window.cubist.faceScreenPos(x, y, z, f), [x, y, z, f]);
+    const clickAt = async (p, what) => {
+      assert.ok(p, `${what} is clickable`);
+      await page.mouse.click(p.x, p.y);
+      await nextFrame(page);
+    };
+    const key = async (combo) => {
+      await page.keyboard.press(combo);
+      await nextFrame(page);
+    };
+    const away = async () => {
+      await page.mouse.move(640, 20);
+      await nextFrame(page);
+    };
+    /** Waits until the message reads `text` exactly. */
+    const message = (text) => page.waitForFunction((t) => window.cubist.message === t, text, { timeout: 5000 });
+    const starter = await voxels();
+
+    // Build something: a red block with yellow on it, and a mirrored blue pair.
+    await clickAt(await api(() => window.cubist.swatchScreenPos(0)), "red swatch");
+    await clickAt(await floorPos(-4, 3), "floor (-4, 3)");
+    await clickAt(await api(() => window.cubist.swatchScreenPos(2)), "yellow swatch");
+    await clickAt(await facePos(-4, 0, 3, "+y"), "top of red");
+    await key("x");
+    await clickAt(await api(() => window.cubist.swatchScreenPos(7)), "blue swatch");
+    await clickAt(await floorPos(-3, 5), "floor (-3, 5)");
+    await key("x");
+    const built = await voxels();
+    assert.equal(built.length, 10, "six starter blocks plus four");
+
+    // Save button: downloads model.cubist holding exactly these blocks.
+    const savePos = await api(() => window.cubist.saveScreenPos());
+    const [download] = await Promise.all([page.waitForEvent("download"), page.mouse.click(savePos.x, savePos.y)]);
+    assert.equal(download.suggestedFilename(), "model.cubist");
+    const saved = join(tmp, "model.cubist");
+    await download.saveAs(saved);
+    const data = JSON.parse(readFileSync(saved, "utf8"));
+    assert.equal(data.format, "cubist");
+    assert.deepEqual(data.voxels, built, "the file lists the same blocks");
+    await message("Saved model.cubist (10 blocks)");
+    await away();
+    await page.screenshot({ path: "screenshots/e2e-23-saved.png" });
+
+    // Ctrl+S saves too.
+    const [again] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("Control+s")]);
+    assert.equal(again.suggestedFilename(), "model.cubist", "Ctrl+S downloads as well");
+
+    // Reload: back to the starter shape.
+    await page.reload();
+    await page.waitForSelector("body[data-ready='1']", { timeout: 15000 });
+    await nextFrame(page);
+    assert.deepEqual(await voxels(), starter, "a fresh page has the starter blocks");
+
+    // Open button: the file picker comes up; choosing the file brings the blocks back.
+    const openPos = await api(() => window.cubist.openScreenPos());
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.mouse.click(openPos.x, openPos.y)]);
+    await chooser.setFiles(saved);
+    await message("Opened model.cubist (10 blocks)");
+    assert.deepEqual(await voxels(), built, "same blocks back after reload");
+    assert.equal(await undoDepth(), 1, "opening is one edit");
+    await away();
+    await page.screenshot({ path: "screenshots/e2e-24-opened.png" });
+
+    // One Ctrl+Z goes back to the model from before Open; Ctrl+Y opens it again.
+    await key("Control+z");
+    assert.deepEqual(await voxels(), starter, "undo: the model from before Open");
+    await key("Control+y");
+    assert.deepEqual(await voxels(), built, "redo: the opened model again");
+
+    // Ctrl+O also shows the picker. Open a one-block file with it.
+    const tiny = join(tmp, "tiny.cubist");
+    writeFileSync(tiny, JSON.stringify({ format: "cubist", version: 1, voxels: [[0, 0, 0, 3]] }));
+    const [chooser2] = await Promise.all([page.waitForEvent("filechooser"), page.keyboard.press("Control+o")]);
+    await chooser2.setFiles(tiny);
+    await message("Opened tiny.cubist (1 block)");
+    assert.deepEqual(await voxels(), [[0, 0, 0, 3]]);
+
+    // No picker at all: set a file on the hidden input, as a scripted take can.
+    const selector = await api(() => window.cubist.openInputSelector);
+    await page.setInputFiles(selector, saved);
+    await page.waitForFunction(() => window.cubist.voxelCount === 10);
+    assert.deepEqual(await voxels(), built, "opened through the hidden input");
+    const depth = await undoDepth();
+
+    // Broken files: a short message, and the model and history stay as they were.
+    const broken = join(tmp, "notes.cubist");
+    writeFileSync(broken, "these are not blocks");
+    await page.setInputFiles(selector, broken);
+    await message("Couldn't open notes.cubist: it isn't a Cubist file");
+    assert.equal(await api(() => window.cubist.messageIsError), true, "shown as an error");
+    assert.deepEqual(await voxels(), built, "model untouched");
+    assert.equal(await undoDepth(), depth, "nothing to undo from a broken file");
+    await away();
+    await page.screenshot({ path: "screenshots/e2e-25-broken-file.png" });
+
+    const newer = join(tmp, "future.cubist");
+    writeFileSync(newer, JSON.stringify({ format: "cubist", version: 9, voxels: [] }));
+    await page.setInputFiles(selector, newer);
+    await message("Couldn't open future.cubist: it was saved by a newer Cubist (file version 9)");
+    const outside = join(tmp, "outside.cubist");
+    writeFileSync(outside, JSON.stringify({ format: "cubist", version: 1, voxels: [[0, 0, 0, 1], [40, 0, 0, 1]] }));
+    await page.setInputFiles(selector, outside);
+    await message("Couldn't open outside.cubist: block 2 (40, 0, 0) is outside the grid");
+    assert.deepEqual(await voxels(), built, "still untouched");
+  });
+} finally {
+  rmSync(tmp, { recursive: true, force: true });
+}
 
 console.log("e2e: all checks passed");

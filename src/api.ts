@@ -4,6 +4,8 @@ import { FACE_NORMALS, type Face, type Vec3 } from "./core/mesher";
 import type { MeshStats } from "./core/meshStats";
 import { PALETTE } from "./core/palette";
 import type { Hit } from "./core/raycast";
+import { OPEN_INPUT_SELECTOR } from "./ui/files";
+import type { Toast } from "./ui/toast";
 import type { Toolbar } from "./ui/toolbar";
 import { pickAt, projectToClient } from "./view/picking";
 import type { Viewport } from "./view/scene";
@@ -61,6 +63,26 @@ export interface CubistApi {
   undoScreenPos(): Point;
   /** Client (x, y) of the centre of the Redo button (it's disabled when redoDepth is 0). */
   redoScreenPos(): Point;
+  /** Every block as [x, y, z, colour], sorted by y, then z, then x (the order a saved file lists them). */
+  voxels(): [number, number, number, number][];
+  /** Client (x, y) of the centre of the Save button (it downloads model.cubist). */
+  saveScreenPos(): Point;
+  /**
+   * Client (x, y) of the centre of the Open button. Clicking it (or Ctrl+O)
+   * shows the system file picker; in Playwright, catch it with
+   * `page.waitForEvent("filechooser")` and `chooser.setFiles(path)`.
+   */
+  openScreenPos(): Point;
+  /**
+   * CSS selector of the hidden file input Open reads from. Setting a file on
+   * it (Playwright: `page.setInputFiles(selector, path)`) opens that file just
+   * as picking it would, with no system file picker.
+   */
+  readonly openInputSelector: string;
+  /** The short message showing now ("Saved model.cubist (14 blocks)", or why a file couldn't open), or null. */
+  readonly message: string | null;
+  /** Whether the message showing now is an error. */
+  readonly messageIsError: boolean;
 }
 
 declare global {
@@ -73,6 +95,7 @@ export interface ApiDeps {
   grid: VoxelGrid;
   view: Viewport;
   toolbar: Toolbar;
+  toast: Toast;
   state: { readonly tool: Tool; readonly color: number; readonly meshView: boolean; readonly mirror: boolean };
   history: { readonly undoDepth: number; readonly redoDepth: number };
   getPreviews: () => readonly Vec3[];
@@ -93,7 +116,7 @@ const SAMPLES: [number, number][] = (() => {
   return pts.sort((p, q) => Math.hypot(...p) - Math.hypot(...q));
 })();
 
-export function installApi({ grid, view, toolbar, state, history, getPreviews, getStats }: ApiDeps): void {
+export function installApi({ grid, view, toolbar, toast, state, history, getPreviews, getStats }: ApiDeps): void {
   /**
    * Projects a world point, then checks a click there would hit what's
    * expected: the canvas (not a panel), and `expect` according to the picker.
@@ -176,6 +199,19 @@ export function installApi({ grid, view, toolbar, state, history, getPreviews, g
     },
     undoScreenPos: () => centreOf(toolbar.undoButton()),
     redoScreenPos: () => centreOf(toolbar.redoButton()),
+    voxels: () =>
+      [...grid.voxels()]
+        .sort((a, b) => a.y - b.y || a.z - b.z || a.x - b.x)
+        .map((v): [number, number, number, number] => [v.x, v.y, v.z, v.color]),
+    saveScreenPos: () => centreOf(toolbar.saveButton()),
+    openScreenPos: () => centreOf(toolbar.openButton()),
+    openInputSelector: OPEN_INPUT_SELECTOR,
+    get message() {
+      return toast.text;
+    },
+    get messageIsError() {
+      return toast.isError;
+    },
   };
   Object.defineProperty(window, "cubist", { value: Object.freeze(api), writable: false, configurable: false });
 }

@@ -1,12 +1,15 @@
 import { installApi } from "./api";
-import { applyClick, targetCells, type Tool } from "./core/edits";
+import { applyClick, replaceAll, targetCells, type Tool } from "./core/edits";
+import { CubistFileError, MAX_FILE_BYTES, parse, SAVE_NAME, serialize } from "./core/fileFormat";
 import { History } from "./core/history";
 import type { Vec3 } from "./core/mesher";
 import { describeChange, meshStats, type MeshStats } from "./core/meshStats";
 import { DEFAULT_COLOR } from "./core/palette";
 import { starterGrid } from "./core/starter";
+import { createOpenInput, downloadText } from "./ui/files";
 import { createMeshReadout } from "./ui/meshReadout";
 import { attachShortcuts } from "./ui/shortcuts";
+import { createToast } from "./ui/toast";
 import { createToolbar } from "./ui/toolbar";
 import { setGhost } from "./view/ghost";
 import { attachPointerInput } from "./view/input";
@@ -45,6 +48,37 @@ const toolbar = createToolbar(uiRoot, state.tool, state.color, {
   onMirrorToggle: () => toggleMirror(),
   onUndo: () => undo(),
   onRedo: () => redo(),
+  onOpen: () => openInput.pick(),
+  onSave: () => save(),
+});
+
+const toast = createToast(uiRoot);
+const blocks = (n: number) => `${n} ${n === 1 ? "block" : "blocks"}`;
+
+/** Save: downloads the model as model.cubist. */
+function save(): void {
+  downloadText(SAVE_NAME, serialize(grid));
+  toast.show(`Saved ${SAVE_NAME} (${blocks(grid.size)})`);
+}
+
+/**
+ * Open: replaces the model with the file's blocks as one edit, so Ctrl+Z
+ * brings the old model back. A file that can't be read leaves the model alone.
+ */
+const openInput = createOpenInput(uiRoot, async (file) => {
+  let next;
+  try {
+    if (file.size > MAX_FILE_BYTES) throw new CubistFileError("it's far too big for a Cubist file");
+    next = parse(await file.text());
+  } catch (e) {
+    const reason = e instanceof CubistFileError ? e.message : "it couldn't be read";
+    toast.show(`Couldn't open ${file.name}: ${reason}`, "error");
+    return;
+  }
+  const changes = replaceAll(grid, next);
+  history.record(changes);
+  afterGridChange();
+  toast.show(`Opened ${file.name} (${blocks(grid.size)})`);
 });
 
 function toggleMeshView(): void {
@@ -84,7 +118,7 @@ function redo(): void {
   if (history.redo(grid)) afterGridChange();
 }
 
-attachShortcuts({ undo, redo, mesh: toggleMeshView, mirror: toggleMirror });
+attachShortcuts({ undo, redo, mesh: toggleMeshView, mirror: toggleMirror, save, open: () => openInput.pick() });
 
 let pointer: { x: number; y: number } | null = null;
 /** The cells the preview shows: the target first, then its mirror copy (or a whole Fill region). */
@@ -121,4 +155,4 @@ attachPointerInput(view.canvas, {
   },
 });
 
-installApi({ grid, view, toolbar, state, history, getPreviews: () => previews, getStats: () => stats });
+installApi({ grid, view, toolbar, toast, state, history, getPreviews: () => previews, getStats: () => stats });

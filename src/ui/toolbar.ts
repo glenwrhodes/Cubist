@@ -22,6 +22,10 @@ const MIRROR_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.
 const UNDO_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
 const REDO_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
 
+// An open folder (Open) and a tray with a down arrow (Save, which downloads the file).
+const OPEN_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18.5V6a1.5 1.5 0 0 1 1.5-1.5h4l2 2.5h7A1.5 1.5 0 0 1 19 8.5V10" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M3 18.5L6 11h16l-3 7.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>`;
+const SAVE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+
 export interface ToolbarHandlers {
   onTool(tool: Tool): void;
   onColor(color: number): void;
@@ -29,6 +33,8 @@ export interface ToolbarHandlers {
   onMirrorToggle(): void;
   onUndo(): void;
   onRedo(): void;
+  onOpen(): void;
+  onSave(): void;
 }
 
 export interface Toolbar {
@@ -44,6 +50,8 @@ export interface Toolbar {
   mirrorButton(): HTMLElement;
   undoButton(): HTMLElement;
   redoButton(): HTMLElement;
+  openButton(): HTMLElement;
+  saveButton(): HTMLElement;
 }
 
 function iconButton(className: string, icon: string, label: string, onClick: () => void): HTMLButtonElement {
@@ -97,7 +105,11 @@ export function createToolbar(root: HTMLElement, tool: Tool, color: number, on: 
 
   const mirrorButton = toggleButton("mirror", MIRROR_ICON, "Mirror", "X", "Mirror left and right (X)", () => on.onMirrorToggle());
   const meshButton = toggleButton("mesh", MESH_ICON, "Mesh", "M", "Show the mesh (M)", () => on.onMeshToggle());
-  tools.append(divider(), mirrorButton, divider(), undoButton, redoButton, divider(), meshButton);
+  const openButton = iconButton("tool icon", OPEN_ICON, "Open (Ctrl+O)", () => on.onOpen());
+  const saveButton = iconButton("tool icon", SAVE_ICON, "Save (Ctrl+S)", () => on.onSave());
+  openButton.dataset.action = "open";
+  saveButton.dataset.action = "save";
+  tools.append(divider(), mirrorButton, divider(), undoButton, redoButton, divider(), meshButton, divider(), openButton, saveButton);
 
   const palette = document.createElement("div");
   palette.className = "panel palette";
@@ -140,6 +152,8 @@ export function createToolbar(root: HTMLElement, tool: Tool, color: number, on: 
     mirrorButton: () => mirrorButton,
     undoButton: () => undoButton,
     redoButton: () => redoButton,
+    openButton: () => openButton,
+    saveButton: () => saveButton,
   };
   ui.setTool(tool);
   ui.setColor(color);

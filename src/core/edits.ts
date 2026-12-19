@@ -90,6 +90,19 @@ export function applyClick(grid: VoxelGrid, tool: Tool, button: number, hit: Hit
   return cells.flatMap((c) => setCell(grid, c, after));
 }
 
+/**
+ * Makes `grid` match `next` (an opened file) and returns what changed, so
+ * opening a file is one ordinary edit that undoes in one step.
+ */
+export function replaceAll(grid: VoxelGrid, next: VoxelGrid): Change[] {
+  const changes: Change[] = [];
+  for (const { x, y, z } of [...grid.voxels()]) {
+    if (!next.has(x, y, z)) changes.push(...setCell(grid, [x, y, z], undefined));
+  }
+  for (const { x, y, z, color } of next.voxels()) changes.push(...setCell(grid, [x, y, z], color));
+  return changes;
+}
+
 function setCell(grid: VoxelGrid, cell: Vec3, after: number | undefined): Change[] {
   const [x, y, z] = cell;
   const before = grid.get(x, y, z);
