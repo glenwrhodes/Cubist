@@ -1,11 +1,14 @@
 import { installApi } from "./api";
 import { applyClick, targetCell, type Tool } from "./core/edits";
 import type { Vec3 } from "./core/mesher";
+import { describeChange, meshStats, type MeshStats } from "./core/meshStats";
 import { DEFAULT_COLOR } from "./core/palette";
 import { starterGrid } from "./core/starter";
+import { createMeshReadout } from "./ui/meshReadout";
 import { createToolbar } from "./ui/toolbar";
 import { setGhost } from "./view/ghost";
 import { attachPointerInput } from "./view/input";
+import { setMeshView, updateMeshLines } from "./view/meshLines";
 import { pickAt } from "./view/picking";
 import { mountScene } from "./view/scene";
 import { refreshVoxelMesh } from "./view/voxelMesh";
@@ -17,7 +20,13 @@ if (!viewport || !uiRoot) throw new Error("Missing #viewport or #ui element");
 const grid = starterGrid();
 const view = mountScene(viewport, grid);
 
-const state = { tool: "place" as Tool, color: DEFAULT_COLOR };
+const state = { tool: "place" as Tool, color: DEFAULT_COLOR, meshView: false };
+
+/** Face count straight from the built geometry: 6 indices (2 triangles) per face. */
+const currentStats = (): MeshStats => meshStats(grid.size, view.voxelMesh.geometry.getIndex()!.count / 6);
+let stats = currentStats();
+
+const readout = createMeshReadout(uiRoot);
 
 const toolbar = createToolbar(uiRoot, state.tool, state.color, {
   onTool(tool) {
@@ -28,6 +37,20 @@ const toolbar = createToolbar(uiRoot, state.tool, state.color, {
     state.color = color;
     toolbar.setColor(color);
   },
+  onMeshToggle: () => toggleMeshView(),
+});
+
+function toggleMeshView(): void {
+  state.meshView = !state.meshView;
+  setMeshView(view.meshLines, view.voxelMesh, state.meshView);
+  toolbar.setMeshView(state.meshView);
+  readout.setVisible(state.meshView);
+  readout.update(stats, null);
+}
+
+window.addEventListener("keydown", (e) => {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === "m" || e.key === "M") toggleMeshView();
 });
 
 let pointer: { x: number; y: number } | null = null;
@@ -49,8 +72,13 @@ attachPointerInput(view.canvas, {
     const hit = pick(x, y);
     if (!hit) return;
     const changes = applyClick(grid, state.tool, button, hit, state.color);
-    if (changes.length) refreshVoxelMesh(view.voxelMesh, grid);
+    if (!changes.length) return;
+    refreshVoxelMesh(view.voxelMesh, grid);
+    const before = stats;
+    stats = currentStats();
+    readout.update(stats, describeChange(before, stats));
+    if (state.meshView) updateMeshLines(view.meshLines, view.voxelMesh.geometry);
   },
 });
 
-installApi({ grid, view, toolbar, state, getPreview: () => preview });
+installApi({ grid, view, toolbar, state, getPreview: () => preview, getStats: () => stats });

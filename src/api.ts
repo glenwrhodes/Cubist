@@ -1,6 +1,7 @@
 import { TOOLS, type Tool } from "./core/edits";
 import type { VoxelGrid } from "./core/grid";
 import { FACE_NORMALS, type Face, type Vec3 } from "./core/mesher";
+import type { MeshStats } from "./core/meshStats";
 import { PALETTE } from "./core/palette";
 import type { Hit } from "./core/raycast";
 import type { Toolbar } from "./ui/toolbar";
@@ -37,6 +38,12 @@ export interface CubistApi {
   swatchScreenPos(color: number): Point;
   /** Client (x, y) of the centre of a tool button ("place" or "paint"). */
   toolScreenPos(tool: Tool): Point;
+  /** Whether the mesh view (triangle lines and read-out) is on. */
+  readonly meshView: boolean;
+  /** The read-out's numbers (kept up to date whether or not the mesh view is on). */
+  readonly meshStats: MeshStats;
+  /** Client (x, y) of the centre of the Mesh toggle button. */
+  meshToggleScreenPos(): Point;
 }
 
 declare global {
@@ -49,8 +56,9 @@ export interface ApiDeps {
   grid: VoxelGrid;
   view: Viewport;
   toolbar: Toolbar;
-  state: { readonly tool: Tool; readonly color: number };
+  state: { readonly tool: Tool; readonly color: number; readonly meshView: boolean };
   getPreview: () => Vec3 | null;
+  getStats: () => MeshStats;
 }
 
 const centreOf = (el: HTMLElement): Point => {
@@ -67,7 +75,7 @@ const SAMPLES: [number, number][] = (() => {
   return pts.sort((p, q) => Math.hypot(...p) - Math.hypot(...q));
 })();
 
-export function installApi({ grid, view, toolbar, state, getPreview }: ApiDeps): void {
+export function installApi({ grid, view, toolbar, state, getPreview, getStats }: ApiDeps): void {
   /**
    * Projects a world point, then checks a click there would hit what's
    * expected: the canvas (not a panel), and `expect` according to the picker.
@@ -128,6 +136,13 @@ export function installApi({ grid, view, toolbar, state, getPreview }: ApiDeps):
       if (!TOOLS.includes(tool)) throw new Error(`Unknown tool "${tool}" (use ${TOOLS.join(" or ")})`);
       return centreOf(toolbar.toolButton(tool));
     },
+    get meshView() {
+      return state.meshView;
+    },
+    get meshStats() {
+      return { ...getStats() };
+    },
+    meshToggleScreenPos: () => centreOf(toolbar.meshButton()),
   };
   Object.defineProperty(window, "cubist", { value: Object.freeze(api), writable: false, configurable: false });
 }

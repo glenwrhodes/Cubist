@@ -5,6 +5,7 @@ import { starterGrid } from "../src/core/starter";
 import { BACKGROUND, buildWorld } from "../src/view/scene";
 import { buildVoxelGeometry, FACE_SHADE, refreshVoxelMesh } from "../src/view/voxelMesh";
 import { meshGrid } from "../src/core/mesher";
+import { MESH_VIEW_DIM, setMeshView } from "../src/view/meshLines";
 
 describe("buildWorld", () => {
   const grid = starterGrid();
@@ -64,6 +65,38 @@ describe("buildWorld", () => {
     for (let v = qi * 4; v < qi * 4 + 4; v++) (pos.getX(v) === 1 ? shaded : open).push(col.getX(v));
     expect(open[0]).toBeCloseTo(open[1]);
     expect(shaded[0]).toBeLessThan(open[0]);
+  });
+
+  it("mesh view: hidden at first, then one line per triangle edge, with the blocks dimmed", () => {
+    const { voxelMesh: mesh, meshLines } = buildWorld(starterGrid());
+    expect(meshLines.visible).toBe(false);
+    setMeshView(meshLines, mesh, true);
+    expect(meshLines.visible).toBe(true);
+
+    // Every triangle edge of the mesh is drawn, once (edges shared by touching faces aren't doubled).
+    const pos = mesh.geometry.getAttribute("position");
+    const idx = mesh.geometry.getIndex()!;
+    const key = (a: number[], b: number[]) => [a.join(","), b.join(",")].sort().join("|");
+    const pt = (attr: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, i: number) => [attr.getX(i), attr.getY(i), attr.getZ(i)];
+    const meshEdges = new Set<string>();
+    for (let t = 0; t < idx.count; t += 3) {
+      for (let j = 0; j < 3; j++) meshEdges.add(key(pt(pos, idx.getX(t + j)), pt(pos, idx.getX(t + ((j + 1) % 3)))));
+    }
+    const linePos = meshLines.geometry.getAttribute("position");
+    const lineEdges: string[] = [];
+    for (let i = 0; i < linePos.count; i += 2) lineEdges.push(key(pt(linePos, i), pt(linePos, i + 1)));
+    expect(new Set(lineEdges).size).toBe(lineEdges.length);
+    expect(new Set(lineEdges)).toEqual(meshEdges);
+    // Each face is two triangles, so it adds exactly one diagonal (an edge that changes two coordinates).
+    const diagonals = lineEdges.filter((k) => {
+      const [a, b] = k.split("|").map((p) => p.split(",").map(Number));
+      return a.filter((v, i) => v !== b[i]).length === 2;
+    });
+    expect(diagonals).toHaveLength(28);
+    expect((mesh.material as THREE.MeshBasicMaterial).color.r).toBeCloseTo(MESH_VIEW_DIM);
+    setMeshView(meshLines, mesh, false);
+    expect(meshLines.visible).toBe(false);
+    expect((mesh.material as THREE.MeshBasicMaterial).color.r).toBe(1);
   });
 
   it("shades tops brightest and sides a step darker", () => {

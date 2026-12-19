@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GRID_SIZE, type VoxelGrid } from "../core/grid";
 import { createGhost } from "./ghost";
+import { createMeshLines } from "./meshLines";
 import { createVoxelMesh } from "./voxelMesh";
 
 export const BACKGROUND = 0x1d2230;
@@ -10,11 +11,13 @@ export interface World {
   scene: THREE.Scene;
   voxelMesh: THREE.Mesh;
   ghost: THREE.Group;
+  meshLines: THREE.LineSegments;
 }
 
 /**
- * Builds the world without a renderer: background, floor grid, voxel mesh and
- * the (hidden) preview cube. Kept separate from the renderer so it can be tested in Node.
+ * Builds the world without a renderer: background, floor grid, voxel mesh, the
+ * (hidden) preview cube and the (hidden) mesh-view lines. Kept separate from
+ * the renderer so it can be tested in Node.
  */
 export function buildWorld(voxels: VoxelGrid): World {
   const scene = new THREE.Scene();
@@ -25,9 +28,10 @@ export function buildWorld(voxels: VoxelGrid): World {
   scene.add(floor);
 
   const voxelMesh = createVoxelMesh(voxels);
+  const meshLines = createMeshLines();
   const ghost = createGhost();
-  scene.add(voxelMesh, ghost);
-  return { scene, voxelMesh, ghost };
+  scene.add(voxelMesh, meshLines, ghost);
+  return { scene, voxelMesh, ghost, meshLines };
 }
 
 export interface Viewport extends World {

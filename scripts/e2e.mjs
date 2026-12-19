@@ -216,4 +216,76 @@ await withApp(async (page) => {
   });
 });
 
+// --- Fresh page: the mesh view -----------------------------------------------
+await withApp(async (page) => {
+  const api = (expr, ...args) => page.evaluate(expr, ...args);
+  const stats = () => api(() => window.cubist.meshStats);
+  const floorPos = (x, z) => api(([x, z]) => window.cubist.floorScreenPos(x, z), [x, z]);
+  const facePos = (x, y, z, f) => api(([x, y, z, f]) => window.cubist.faceScreenPos(x, y, z, f), [x, y, z, f]);
+  const clickAt = async (p, what, button = "left") => {
+    assert.ok(p, `${what} is clickable`);
+    await page.mouse.click(p.x, p.y, { button });
+    await nextFrame(page);
+  };
+  const readout = () =>
+    page.evaluate(() => {
+      const el = document.querySelector(".readout");
+      const val = (k) => el.querySelector(`dd[data-k="${k}"]`).textContent;
+      return { hidden: el.hidden, faces: val("faces"), hiddenFaces: val("hidden"), last: el.querySelector(".last").textContent };
+    });
+  const away = async () => {
+    await page.mouse.move(640, 20);
+    await nextFrame(page);
+  };
+
+  assert.equal(await api(() => window.cubist.meshView), false, "mesh view starts off");
+  assert.deepEqual(await stats(), { blocks: 6, faces: 28, sixPerBlock: 36, hidden: 8, triangles: 56 });
+  assert.equal((await readout()).hidden, true, "read-out hidden while off");
+
+  // M turns it on.
+  await page.keyboard.press("m");
+  await nextFrame(page);
+  assert.equal(await api(() => window.cubist.meshView), true, "M turns the mesh view on");
+  assert.equal((await readout()).hidden, false, "read-out shown");
+  assert.equal((await readout()).faces, "28");
+  await away();
+  await page.screenshot({ path: "screenshots/e2e-10-mesh-view.png" });
+
+  // A lone block adds all six faces.
+  await clickAt(await floorPos(-5, 4), "floor (-5, 4)");
+  assert.equal((await stats()).faces, 34, "lone block: +6 faces");
+  assert.equal((await readout()).last, "+1 block: +6 faces");
+
+  // A block against it: six more, minus the two that now touch.
+  await clickAt(await facePos(-5, 0, 4, "+y"), "top of (-5, 0, 4)");
+  const s = await stats();
+  assert.equal(s.faces, 38, "touching block: +4 faces");
+  assert.equal(s.hidden, 10);
+  const r = await readout();
+  assert.equal(r.last, "+1 block: +6 faces \u2212 2 hidden = +4");
+  assert.equal(r.faces, "38");
+  assert.equal(r.hiddenFaces, "10 (21%)");
+  await away();
+  await page.screenshot({ path: "screenshots/e2e-11-mesh-touching.png" });
+
+  // The toolbar button toggles it too.
+  await clickAt(await api(() => window.cubist.meshToggleScreenPos()), "Mesh toggle");
+  assert.equal(await api(() => window.cubist.meshView), false, "toggle turns it off");
+  assert.equal((await readout()).hidden, true);
+  await page.keyboard.press("M");
+  await nextFrame(page);
+  assert.equal(await api(() => window.cubist.meshView), true, "Shift+M works too");
+
+  // Removing the top block uncovers the face below.
+  await clickAt(await facePos(-5, 1, 4, "+y"), "top of (-5, 1, 4)", "right");
+  assert.equal((await stats()).faces, 34);
+  assert.equal((await readout()).last, "\u22121 block: \u22126 faces + 2 uncovered = \u22124");
+
+  // Repainting changes no counts and keeps the last line.
+  await clickAt(await api(() => window.cubist.toolScreenPos("paint")), "Paint tool");
+  await clickAt(await facePos(-5, 0, 4, "+y"), "top of (-5, 0, 4)");
+  assert.equal((await stats()).faces, 34, "paint leaves the faces alone");
+  assert.equal((await readout()).last, "\u22121 block: \u22126 faces + 2 uncovered = \u22124");
+});
+
 console.log("e2e: all checks passed");

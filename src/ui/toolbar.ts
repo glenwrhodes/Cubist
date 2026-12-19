@@ -10,16 +10,22 @@ const TOOL_ICONS: Record<Tool, string> = {
   paint: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4.5l5 5-7 7-5-5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M7.5 11.5c-2 0-3.5 1.5-3.5 3.5 0 1.5-.5 3-1.5 4 3 .5 7-.5 7.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>`,
 };
 
+// A square split into two triangles: the mesh view.
+const MESH_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4.5 19.5l15-15" stroke="currentColor" stroke-width="2"/></svg>`;
+
 export interface ToolbarHandlers {
   onTool(tool: Tool): void;
   onColor(color: number): void;
+  onMeshToggle(): void;
 }
 
 export interface Toolbar {
   setTool(tool: Tool): void;
   setColor(color: number): void;
+  setMeshView(on: boolean): void;
   toolButton(tool: Tool): HTMLElement;
   swatch(color: number): HTMLElement;
+  meshButton(): HTMLElement;
 }
 
 /** Builds the tool panel (top left) and the palette bar (bottom centre) inside `root`. */
@@ -38,6 +44,16 @@ export function createToolbar(root: HTMLElement, tool: Tool, color: number, on: 
     toolButtons.set(t, b);
     tools.append(b);
   }
+
+  const divider = document.createElement("div");
+  divider.className = "divider";
+  const meshButton = document.createElement("button");
+  meshButton.className = "tool toggle";
+  meshButton.dataset.toggle = "mesh";
+  meshButton.title = "Show the mesh (M)";
+  meshButton.innerHTML = `${MESH_ICON}<span>Mesh</span><kbd>M</kbd>`;
+  meshButton.addEventListener("click", () => on.onMeshToggle());
+  tools.append(divider, meshButton);
 
   const palette = document.createElement("div");
   palette.className = "panel palette";
@@ -64,10 +80,15 @@ export function createToolbar(root: HTMLElement, tool: Tool, color: number, on: 
     setColor(c) {
       swatches.forEach((b, i) => b.setAttribute("aria-pressed", String(i === c)));
     },
+    setMeshView(on) {
+      meshButton.setAttribute("aria-pressed", String(on));
+    },
     toolButton: (t) => toolButtons.get(t)!,
     swatch: (c) => swatches[c],
+    meshButton: () => meshButton,
   };
   ui.setTool(tool);
   ui.setColor(color);
+  ui.setMeshView(false);
   return ui;
 }

@@ -77,7 +77,14 @@ export function buildVoxelGeometry(quads: Quad[]): THREE.BufferGeometry {
  * is antialiased, and fades out when a block is too small on screen to show it.
  */
 export function createVoxelMaterial(): THREE.MeshBasicMaterial {
-  const material = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const material = new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    // Push the blocks back a hair in depth, so lines drawn exactly on their faces
+    // (the mesh view) win the depth test instead of flickering.
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
+  });
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec2 faceUv;\nvarying vec2 vFaceUv;")
