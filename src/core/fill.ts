@@ -31,16 +31,24 @@ export function fillRegion(grid: VoxelGrid, start: Vec3): Vec3[] {
 }
 
 /**
- * Recolours the regions grown from each of `starts` (the clicked block, and
- * its mirror block when Mirror is on) with `color`, and returns the changes as
- * one list. All regions are found before anything is painted, and a block in
- * more than one region (a shape that crosses the mirror plane) changes once.
+ * Every block a fill from `starts` (the clicked block, and its mirror block
+ * when Mirror is on) covers: the regions grown from each, with a block in more
+ * than one region (a shape that crosses the mirror plane) listed once. The
+ * first start comes first. This is what the Fill preview outlines.
+ */
+export function fillCells(grid: VoxelGrid, starts: readonly Vec3[]): Vec3[] {
+  const cells = new Map<string, Vec3>();
+  for (const s of starts) for (const c of fillRegion(grid, s)) if (!cells.has(key(c))) cells.set(key(c), c);
+  return [...cells.values()];
+}
+
+/**
+ * Recolours every block in `fillCells(grid, starts)` with `color`, and returns
+ * the changes as one list. All regions are found before anything is painted.
  */
 export function fill(grid: VoxelGrid, starts: readonly Vec3[], color: number): Change[] {
-  const cells = new Map<string, Vec3>();
-  for (const s of starts) for (const c of fillRegion(grid, s)) cells.set(key(c), c);
   const changes: Change[] = [];
-  for (const cell of cells.values()) {
+  for (const cell of fillCells(grid, starts)) {
     const before = grid.get(cell[0], cell[1], cell[2]);
     if (before === color) continue;
     grid.set(cell[0], cell[1], cell[2], color);

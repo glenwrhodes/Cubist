@@ -7,7 +7,8 @@ import { buildVoxelGeometry, FACE_SHADE, refreshVoxelMesh } from "../src/view/vo
 import { meshGrid } from "../src/core/mesher";
 import { MESH_VIEW_DIM, setMeshView } from "../src/view/meshLines";
 import { setMirrorPlane } from "../src/view/mirrorPlane";
-import { setGhost } from "../src/view/ghost";
+import { ghostGeometry, setGhost, WRAP_SCALE } from "../src/view/ghost";
+import type { Vec3 } from "../src/core/mesher";
 import { PALETTE } from "../src/core/palette";
 
 describe("buildWorld", () => {
@@ -41,22 +42,46 @@ describe("buildWorld", () => {
     expect(ghost.visible).toBe(false);
   });
 
-  it("preview: one cube per cell, sharing one colour; spare cubes hide", () => {
+  it("preview: a cube over each cell, in the chosen colour; hidden when empty", () => {
     const { ghost: g } = buildWorld(new VoxelGrid());
+    const fill = g.getObjectByName("ghost-fill") as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+    const outline = g.getObjectByName("ghost-outline") as THREE.LineSegments;
     setGhost(g, [[-4, 0, 3], [3, 0, 3]], 2);
     expect(g.visible).toBe(true);
-    const shown = g.children.filter((c) => c.visible);
-    expect(shown.map((c) => c.position.toArray())).toEqual([[-3.5, 0.5, 3.5], [3.5, 0.5, 3.5]]);
-    const fillOf = (i: number) => g.children[i].children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-    expect(fillOf(1).material).toBe(fillOf(0).material);
-    expect(fillOf(0).material.color.getHex()).toBe(new THREE.Color(PALETTE[2]).getHex());
+    expect(new THREE.Box3().setFromObject(fill).min.toArray()).toEqual([-4, 0, 3]);
+    expect(new THREE.Box3().setFromObject(fill).max.toArray()).toEqual([4, 1, 4]);
+    expect(fill.geometry.getIndex()!.count).toBe(2 * 6 * 6); // two separate cubes: all 12 faces
+    expect(outline.geometry.getAttribute("position").count).toBe(2 * 12 * 2); // 12 edges each
+    expect(fill.material.color.getHex()).toBe(new THREE.Color(PALETTE[2]).getHex());
 
+    // Wrapping (Paint and Fill) draws the cube a little larger than the block.
     setGhost(g, [[0, 0, 0]], 2, true);
-    expect(g.children.filter((c) => c.visible)).toHaveLength(1);
-    expect(g.children[0].scale.x).toBeCloseTo(1.06); // paint wraps the block
+    const box = new THREE.Box3().setFromObject(fill);
+    expect(box.max.x - box.min.x).toBeCloseTo(WRAP_SCALE);
 
     setGhost(g, [], 2);
     expect(g.visible).toBe(false);
+  });
+
+  it("preview of a region: one shell without inside faces, but every block outlined", () => {
+    const wall: Vec3[] = [];
+    for (let x = 0; x < 4; x++) for (let y = 0; y < 2; y++) wall.push([x, y, 0]);
+    const { fill, edges } = ghostGeometry(wall, WRAP_SCALE);
+    // A 4 x 2 x 1 slab has 2*(4*2) + 2*(4*1) + 2*(2*1) = 28 outer faces.
+    expect(fill.getIndex()!.count / 6).toBe(28);
+    expect(edges.getAttribute("position").count / 2).toBe(8 * 12);
+  });
+
+  it("preview only rebuilds its geometry when the cells change", () => {
+    const { ghost: g } = buildWorld(new VoxelGrid());
+    const fill = g.getObjectByName("ghost-fill") as THREE.Mesh;
+    const cells: Vec3[] = [[0, 0, 0]];
+    setGhost(g, cells, 1);
+    const built = fill.geometry;
+    setGhost(g, cells, 5); // same cells, new colour: same geometry
+    expect(fill.geometry).toBe(built);
+    setGhost(g, [[0, 0, 0]], 5); // a new list: rebuilt
+    expect(fill.geometry).not.toBe(built);
   });
 
   it("rebuilds the mesh when the grid changes", () => {

@@ -1,6 +1,6 @@
 import { VoxelGrid } from "./grid";
 import type { Vec3 } from "./mesher";
-import { fill } from "./fill";
+import { fill, fillCells } from "./fill";
 import { placeCell, type Hit } from "./raycast";
 
 export type Tool = "place" | "paint" | "fill";
@@ -66,9 +66,14 @@ export function clickCells(grid: VoxelGrid, tool: Tool, button: number, hit: Hit
   return cells;
 }
 
-/** Every cell the preview shows for a left-click: the target first, then its mirror copy. */
+/**
+ * Every cell the preview shows for a left-click: the target first, then its
+ * mirror copy. For Fill, every block the fill covers (both sides with Mirror),
+ * the hovered block first.
+ */
 export function targetCells(grid: VoxelGrid, tool: Tool, hit: Hit, mirror = false): Vec3[] {
-  return clickCells(grid, tool, 0, hit, mirror);
+  const cells = clickCells(grid, tool, 0, hit, mirror);
+  return tool === "fill" ? fillCells(grid, cells) : cells;
 }
 
 /**

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyClick } from "../src/core/edits";
-import { fill, fillRegion } from "../src/core/fill";
+import { applyClick, targetCells } from "../src/core/edits";
+import { fill, fillCells, fillRegion } from "../src/core/fill";
 import { VoxelGrid } from "../src/core/grid";
 import { History } from "../src/core/history";
 import type { Vec3 } from "../src/core/mesher";
@@ -63,6 +63,38 @@ describe("fill", () => {
     const bar = new VoxelGrid();
     for (let x = -2; x <= 1; x++) bar.set(x, 0, 0, YELLOW);
     expect(fill(bar, [[-2, 0, 0], [1, 0, 0]], PINK)).toHaveLength(4);
+  });
+});
+
+describe("fillCells and the Fill preview", () => {
+  it("lists every block the fill covers, the hovered block first", () => {
+    const g = wall();
+    const cells = fillCells(g, [[-5, 1, 5]]);
+    expect(cells[0]).toEqual([-5, 1, 5]);
+    expect(sorted(cells)).toEqual(sorted(fillRegion(g, [-5, 0, 5])));
+    expect(fillCells(g, [[-6, 2, 5]])).toEqual([[-6, 2, 5]]); // a lone block: just itself
+  });
+
+  it("with Mirror, covers both sides; a region on the plane is listed once", () => {
+    const g = wall();
+    for (let x = 3; x <= 5; x++) for (let y = 0; y < 2; y++) g.set(x, y, 5, YELLOW);
+    expect(targetCells(g, "fill", topOf(-5, 1, 5), true)).toHaveLength(12);
+    expect(targetCells(g, "fill", topOf(-5, 1, 5), false)).toHaveLength(6);
+    const bar = new VoxelGrid();
+    for (let x = -2; x <= 1; x++) bar.set(x, 0, 0, YELLOW);
+    expect(targetCells(bar, "fill", topOf(-2, 0, 0), true)).toHaveLength(4);
+  });
+
+  it("is exactly the set of blocks a click then recolours", () => {
+    const g = wall();
+    for (let x = 3; x <= 5; x++) g.set(x, 0, 5, YELLOW);
+    const shown = targetCells(g, "fill", topOf(-4, 1, 5), true);
+    const changed = applyClick(g, "fill", 0, topOf(-4, 1, 5), PINK, true).map((c) => c.cell);
+    expect(sorted(changed)).toEqual(sorted(shown));
+  });
+
+  it("shows nothing over the floor", () => {
+    expect(targetCells(wall(), "fill", { kind: "floor", cell: [0, 0, 0] }, true)).toEqual([]);
   });
 });
 

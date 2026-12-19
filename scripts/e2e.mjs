@@ -572,6 +572,7 @@ await withApp(async (page) => {
     return out;
   };
   const all = (c) => Array(6).fill(c);
+  const sortCells = (cells) => cells.map((c) => c.join(",")).sort();
 
   // With Mirror on, build a yellow 3 x 2 wall at z = 5; its copy goes up at x = 3…5.
   await key("x");
@@ -594,8 +595,19 @@ await withApp(async (page) => {
   assert.ok(front, "front of the wall is clickable");
   await page.mouse.move(front.x, front.y);
   await nextFrame(page);
-  assert.deepEqual(await api(() => window.cubist.previews), [[-5, 0, 5]], "preview wraps the hovered block");
+  // The preview outlines all six wall blocks (hovered one first), and not the blue block.
+  const shown = await api(() => window.cubist.previews);
+  assert.deepEqual(shown[0], [-5, 0, 5], "hovered block first");
+  assert.deepEqual(sortCells(shown), sortCells(WALL_X.flatMap((x) => [[x, 0, 5], [x, 1, 5]])), "preview covers the whole wall");
   await page.screenshot({ path: "screenshots/e2e-20-fill-before.png" });
+  // A lone block (the blue one on top) previews just itself.
+  const blue = await facePos(-6, 2, 5, "+y");
+  await page.mouse.move(blue.x, blue.y);
+  await nextFrame(page);
+  assert.deepEqual(await api(() => window.cubist.previews), [[-6, 2, 5]], "lone block: just that one");
+  await page.screenshot({ path: "screenshots/e2e-20b-fill-lone.png" });
+  await page.mouse.move(front.x, front.y);
+  await nextFrame(page);
   const depth = await undoDepth();
   await clickAt(front, "front of (-5, 0, 5)");
   assert.deepEqual(await wallColors("left"), all(9), "one click filled all six pink");
@@ -613,9 +625,14 @@ await withApp(async (page) => {
   assert.deepEqual(await wallColors("left"), all(9), "redo: pink again");
   await key("Control+z");
 
-  // With Mirror on, one click fills both walls; one undo restores both.
+  // With Mirror on, the preview covers both walls; one click fills both; one undo restores both.
   await key("x");
-  await clickAt(await facePos(-5, 0, 5, "+z"), "front of (-5, 0, 5)");
+  const both = await facePos(-5, 0, 5, "+z");
+  await page.mouse.move(both.x, both.y);
+  await nextFrame(page);
+  assert.equal((await api(() => window.cubist.previews)).length, 12, "mirrored preview: both walls");
+  await page.screenshot({ path: "screenshots/e2e-21b-fill-preview-mirrored.png" });
+  await clickAt(both, "front of (-5, 0, 5)");
   assert.deepEqual(await wallColors("left"), all(9), "left wall pink");
   assert.deepEqual(await wallColors("right"), all(9), "mirrored wall pink too");
   assert.deepEqual([await voxel(-6, 2, 5), await voxel(5, 2, 5)], [7, 7], "blue blocks untouched");

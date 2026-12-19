@@ -19,7 +19,7 @@ export const FACE_NORMALS: Record<Face, Vec3> = {
  * Corner offsets of each face within a unit cell, counter-clockwise when seen
  * from outside the cell, so triangles (0,1,2) and (0,2,3) face outwards.
  */
-const FACE_CORNERS: Record<Face, readonly Vec3[]> = {
+export const FACE_CORNERS: Record<Face, readonly Vec3[]> = {
   "+x": [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]],
   "-x": [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]],
   "+y": [[0, 1, 0], [0, 1, 1], [1, 1, 1], [1, 1, 0]],

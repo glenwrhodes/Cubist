@@ -62,8 +62,12 @@ function toggleMirror(): void {
   toolbar.setMirror(state.mirror);
 }
 
+/** Bumped on every change to the grid, so the preview knows to look again. */
+let gridVersion = 0;
+
 /** Everything that follows a change to the grid: an edit, an undo or a redo. */
 function afterGridChange(): void {
+  gridVersion++;
   refreshVoxelMesh(view.voxelMesh, grid);
   const before = stats;
   stats = currentStats();
@@ -83,15 +87,23 @@ function redo(): void {
 attachShortcuts({ undo, redo, mesh: toggleMeshView, mirror: toggleMirror });
 
 let pointer: { x: number; y: number } | null = null;
-/** The cells the preview shows: the target first, then its mirror copy. */
+/** The cells the preview shows: the target first, then its mirror copy (or a whole Fill region). */
 let previews: Vec3[] = [];
+/** What `previews` was worked out from, so a Fill region is only regrown when something changes. */
+let previewKey = "";
 
 const pick = (x: number, y: number) => pickAt(view.camera, view.canvas, grid, x, y);
 
 // Re-aim the preview every frame, so it follows the camera as well as the pointer.
 view.onFrame(() => {
   const hit = pointer ? pick(pointer.x, pointer.y) : null;
-  previews = hit ? targetCells(grid, state.tool, hit, state.mirror) : [];
+  const key = hit
+    ? [state.tool, state.mirror, gridVersion, hit.kind, hit.cell, hit.kind === "voxel" ? hit.normal : ""].join("|")
+    : "";
+  if (key !== previewKey) {
+    previewKey = key;
+    previews = hit ? targetCells(grid, state.tool, hit, state.mirror) : [];
+  }
   // Paint and Fill act on blocks, so their preview wraps the block instead of sitting in an empty cell.
   setGhost(view.ghost, previews, state.color, state.tool !== "place");
 });
