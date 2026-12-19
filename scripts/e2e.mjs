@@ -542,4 +542,94 @@ await withApp(async (page) => {
   assert.equal(await count(), before);
 });
 
+// --- Fresh page: the Fill tool (paint bucket) ----------------------------------------
+await withApp(async (page) => {
+  const api = (expr, ...args) => page.evaluate(expr, ...args);
+  const count = () => api(() => window.cubist.voxelCount);
+  const voxel = (x, y, z) => api(([x, y, z]) => window.cubist.getVoxel(x, y, z), [x, y, z]);
+  const floorPos = (x, z) => api(([x, z]) => window.cubist.floorScreenPos(x, z), [x, z]);
+  const facePos = (x, y, z, f) => api(([x, y, z, f]) => window.cubist.faceScreenPos(x, y, z, f), [x, y, z, f]);
+  const undoDepth = () => api(() => window.cubist.undoDepth);
+  const clickAt = async (p, what, button = "left") => {
+    assert.ok(p, `${what} is clickable`);
+    await page.mouse.click(p.x, p.y, { button });
+    await nextFrame(page);
+  };
+  const ui = async (expr, arg, what) => clickAt(await api(expr, arg), what);
+  const key = async (combo) => {
+    await page.keyboard.press(combo);
+    await nextFrame(page);
+  };
+  const away = async () => {
+    await page.mouse.move(640, 20);
+    await nextFrame(page);
+  };
+  const WALL_X = [-6, -5, -4];
+  /** Colours of the wall on one side: x = -6…-4, or (mirrored) 3…5; two rows, z = 5. */
+  const wallColors = async (side = "left") => {
+    const out = [];
+    for (const x of WALL_X) for (const y of [0, 1]) out.push(await voxel(side === "left" ? x : -1 - x, y, 5));
+    return out;
+  };
+  const all = (c) => Array(6).fill(c);
+
+  // With Mirror on, build a yellow 3 x 2 wall at z = 5; its copy goes up at x = 3…5.
+  await key("x");
+  await ui((c) => window.cubist.swatchScreenPos(c), 2, "yellow swatch");
+  for (const x of WALL_X) await clickAt(await floorPos(x, 5), `floor (${x}, 5)`);
+  for (const x of WALL_X) await clickAt(await facePos(x, 0, 5, "+y"), `top of (${x}, 0, 5)`);
+  // A blue block on the wall's left end (and its copy), to show where a fill stops.
+  await ui((c) => window.cubist.swatchScreenPos(c), 7, "blue swatch");
+  await clickAt(await facePos(-6, 1, 5, "+y"), "top of (-6, 1, 5)");
+  assert.deepEqual(await wallColors("left"), all(2), "left wall is yellow");
+  assert.deepEqual(await wallColors("right"), all(2), "mirrored wall is yellow");
+  assert.equal(await count(), 6 + 14, "two walls of six, plus two blue blocks");
+  await key("x"); // Mirror off for the first fill
+
+  // Fill tool: one click turns the whole left wall pink.
+  await ui((t) => window.cubist.toolScreenPos(t), "fill", "Fill tool");
+  assert.equal(await api(() => window.cubist.tool), "fill", "Fill selected");
+  await ui((c) => window.cubist.swatchScreenPos(c), 9, "pink swatch");
+  const front = await facePos(-5, 0, 5, "+z");
+  assert.ok(front, "front of the wall is clickable");
+  await page.mouse.move(front.x, front.y);
+  await nextFrame(page);
+  assert.deepEqual(await api(() => window.cubist.previews), [[-5, 0, 5]], "preview wraps the hovered block");
+  await page.screenshot({ path: "screenshots/e2e-20-fill-before.png" });
+  const depth = await undoDepth();
+  await clickAt(front, "front of (-5, 0, 5)");
+  assert.deepEqual(await wallColors("left"), all(9), "one click filled all six pink");
+  assert.equal(await voxel(-6, 2, 5), 7, "the blue block on top is untouched");
+  assert.deepEqual(await wallColors("right"), all(2), "the other wall isn't joined, so stays yellow");
+  assert.equal(await count(), 20, "filling adds and removes nothing");
+  assert.equal(await undoDepth(), depth + 1, "the fill is one edit");
+  await away();
+  await page.screenshot({ path: "screenshots/e2e-21-fill-pink.png" });
+
+  // One Ctrl+Z puts the whole wall back to yellow; Ctrl+Y fills it again.
+  await key("Control+z");
+  assert.deepEqual(await wallColors("left"), all(2), "one undo: all yellow again");
+  await key("Control+y");
+  assert.deepEqual(await wallColors("left"), all(9), "redo: pink again");
+  await key("Control+z");
+
+  // With Mirror on, one click fills both walls; one undo restores both.
+  await key("x");
+  await clickAt(await facePos(-5, 0, 5, "+z"), "front of (-5, 0, 5)");
+  assert.deepEqual(await wallColors("left"), all(9), "left wall pink");
+  assert.deepEqual(await wallColors("right"), all(9), "mirrored wall pink too");
+  assert.deepEqual([await voxel(-6, 2, 5), await voxel(5, 2, 5)], [7, 7], "blue blocks untouched");
+  await away();
+  await page.screenshot({ path: "screenshots/e2e-22-fill-mirrored.png" });
+  await key("Control+z");
+  assert.deepEqual([await wallColors("left"), await wallColors("right")], [all(2), all(2)], "one undo: both yellow");
+
+  // Filling the floor does nothing; right-click still removes with Fill selected.
+  const before = await undoDepth();
+  await clickAt(await floorPos(-8, 2), "floor (-8, 2)");
+  assert.equal(await undoDepth(), before, "filling the floor isn't an edit");
+  await clickAt(await facePos(-6, 2, 5, "+y"), "top of the blue block", "right");
+  assert.deepEqual([await voxel(-6, 2, 5), await voxel(5, 2, 5)], [undefined, undefined], "right-click removed both blues");
+});
+
 console.log("e2e: all checks passed");

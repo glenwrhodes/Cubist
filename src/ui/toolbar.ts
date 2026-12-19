@@ -1,13 +1,15 @@
 import { TOOLS, type Tool } from "../core/edits";
 import { PALETTE, PALETTE_NAMES } from "../core/palette";
 
-const TOOL_LABELS: Record<Tool, string> = { place: "Place", paint: "Paint" };
+const TOOL_LABELS: Record<Tool, string> = { place: "Place", paint: "Paint", fill: "Fill" };
 
 const TOOL_ICONS: Record<Tool, string> = {
   // A little isometric cube with a plus.
   place: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 9v6M9 12h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
   // A paint brush.
   paint: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4.5l5 5-7 7-5-5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M7.5 11.5c-2 0-3.5 1.5-3.5 3.5 0 1.5-.5 3-1.5 4 3 .5 7-.5 7.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>`,
+  // A tipped paint bucket with a drip.
+  fill: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3.5l8 8-7 7a2 2 0 0 1-2.8 0L3.5 13.3a2 2 0 0 1 0-2.8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M4 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M8 6L5.5 3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M20.5 14.5s-2 2.6-2 4a2 2 0 0 0 4 0c0-1.4-2-4-2-4z" fill="currentColor"/></svg>`,
 };
 
 // A square split into two triangles: the mesh view.

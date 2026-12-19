@@ -92,7 +92,8 @@ const pick = (x: number, y: number) => pickAt(view.camera, view.canvas, grid, x,
 view.onFrame(() => {
   const hit = pointer ? pick(pointer.x, pointer.y) : null;
   previews = hit ? targetCells(grid, state.tool, hit, state.mirror) : [];
-  setGhost(view.ghost, previews, state.color, state.tool === "paint");
+  // Paint and Fill act on blocks, so their preview wraps the block instead of sitting in an empty cell.
+  setGhost(view.ghost, previews, state.color, state.tool !== "place");
 });
 
 attachPointerInput(view.canvas, {

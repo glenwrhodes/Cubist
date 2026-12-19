@@ -25,7 +25,7 @@ export interface CubistApi {
    * Mirror is on and the copy would change something. Empty when hidden.
    */
   readonly previews: Vec3[];
-  /** The selected tool: "place" or "paint". */
+  /** The selected tool: "place", "paint" or "fill". */
   readonly tool: Tool;
   /** The selected palette index (0–15). */
   readonly color: number;
@@ -41,7 +41,7 @@ export interface CubistApi {
   floorScreenPos(x: number, z: number): Point | null;
   /** Client (x, y) of the centre of palette swatch `color`. */
   swatchScreenPos(color: number): Point;
-  /** Client (x, y) of the centre of a tool button ("place" or "paint"). */
+  /** Client (x, y) of the centre of a tool button ("place", "paint" or "fill"). */
   toolScreenPos(tool: Tool): Point;
   /** Whether the mesh view (triangle lines and read-out) is on. */
   readonly meshView: boolean;
@@ -154,7 +154,7 @@ export function installApi({ grid, view, toolbar, state, history, getPreviews, g
       return centreOf(toolbar.swatch(color));
     },
     toolScreenPos(tool) {
-      if (!TOOLS.includes(tool)) throw new Error(`Unknown tool "${tool}" (use ${TOOLS.join(" or ")})`);
+      if (!TOOLS.includes(tool)) throw new Error(`Unknown tool "${tool}" (use ${TOOLS.join(", ")})`);
       return centreOf(toolbar.toolButton(tool));
     },
     get meshView() {
