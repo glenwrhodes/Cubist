@@ -67,6 +67,13 @@ export interface CubistApi {
   voxels(): [number, number, number, number][];
   /** Client (x, y) of the centre of the Save button (it downloads model.cubist). */
   saveScreenPos(): Point;
+  /** Client (x, y) of the centre of the New button (it empties the model, as one undoable edit). */
+  newScreenPos(): Point;
+  /**
+   * Whether this page started from the autosaved model (the model is kept in
+   * this browser's localStorage after every change) rather than the starter shape.
+   */
+  readonly restoredFromAutosave: boolean;
   /** Client (x, y) of the centre of the Export (OBJ) button (it downloads model.zip with model.obj, model.mtl and the palette texture model.png). */
   exportScreenPos(): Point;
   /**
@@ -101,6 +108,7 @@ export interface ApiDeps {
   view: Viewport;
   toolbar: Toolbar;
   toast: Toast;
+  restoredFromAutosave: boolean;
   state: { readonly tool: Tool; readonly color: number; readonly meshView: boolean; readonly mirror: boolean };
   history: { readonly undoDepth: number; readonly redoDepth: number };
   getPreviews: () => readonly Vec3[];
@@ -121,7 +129,7 @@ const SAMPLES: [number, number][] = (() => {
   return pts.sort((p, q) => Math.hypot(...p) - Math.hypot(...q));
 })();
 
-export function installApi({ grid, view, toolbar, toast, state, history, getPreviews, getStats }: ApiDeps): void {
+export function installApi({ grid, view, toolbar, toast, restoredFromAutosave, state, history, getPreviews, getStats }: ApiDeps): void {
   /**
    * Projects a world point, then checks a click there would hit what's
    * expected: the canvas (not a panel), and `expect` according to the picker.
@@ -209,6 +217,8 @@ export function installApi({ grid, view, toolbar, toast, state, history, getPrev
         .sort((a, b) => a.y - b.y || a.z - b.z || a.x - b.x)
         .map((v): [number, number, number, number] => [v.x, v.y, v.z, v.color]),
     saveScreenPos: () => centreOf(toolbar.saveButton()),
+    newScreenPos: () => centreOf(toolbar.newButton()),
+    restoredFromAutosave,
     exportScreenPos: () => centreOf(toolbar.exportButton()),
     openScreenPos: () => centreOf(toolbar.openButton()),
     openInputSelector: OPEN_INPUT_SELECTOR,

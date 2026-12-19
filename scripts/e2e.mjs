@@ -712,25 +712,29 @@ try {
     const [again] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("Control+s")]);
     assert.equal(again.suggestedFilename(), "model.cubist", "Ctrl+S downloads as well");
 
-    // Reload: back to the starter shape.
+    // Reload (autosave keeps the model), then New for an empty page to open the file into.
     await page.reload();
     await page.waitForSelector("body[data-ready='1']", { timeout: 15000 });
     await nextFrame(page);
-    assert.deepEqual(await voxels(), starter, "a fresh page has the starter blocks");
+    assert.deepEqual(await voxels(), built, "autosave kept the model through the reload");
+    await clickAt(await api(() => window.cubist.newScreenPos()), "New button");
+    assert.deepEqual(await voxels(), [], "New: an empty model");
+    assert.notDeepEqual(built, starter);
 
     // Open button: the file picker comes up; choosing the file brings the blocks back.
     const openPos = await api(() => window.cubist.openScreenPos());
     const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.mouse.click(openPos.x, openPos.y)]);
+    const depthBefore = await undoDepth();
     await chooser.setFiles(saved);
     await message("Opened model.cubist (10 blocks)");
-    assert.deepEqual(await voxels(), built, "same blocks back after reload");
-    assert.equal(await undoDepth(), 1, "opening is one edit");
+    assert.deepEqual(await voxels(), built, "same blocks back from the file");
+    assert.equal(await undoDepth(), depthBefore + 1, "opening is one edit");
     await away();
     await page.screenshot({ path: "screenshots/e2e-24-opened.png" });
 
     // One Ctrl+Z goes back to the model from before Open; Ctrl+Y opens it again.
     await key("Control+z");
-    assert.deepEqual(await voxels(), starter, "undo: the model from before Open");
+    assert.deepEqual(await voxels(), [], "undo: the (empty) model from before Open");
     await key("Control+y");
     assert.deepEqual(await voxels(), built, "redo: the opened model again");
 
@@ -813,5 +817,75 @@ try {
 } finally {
   rmSync(tmp, { recursive: true, force: true });
 }
+
+// --- Fresh browser: autosave and New --------------------------------------------------
+await withApp(async (page) => {
+  const api = (expr, ...args) => page.evaluate(expr, ...args);
+  const voxels = () => api(() => window.cubist.voxels());
+  const floorPos = (x, z) => api(([x, z]) => window.cubist.floorScreenPos(x, z), [x, z]);
+  const facePos = (x, y, z, f) => api(([x, y, z, f]) => window.cubist.faceScreenPos(x, y, z, f), [x, y, z, f]);
+  const clickAt = async (p, what) => {
+    assert.ok(p, `${what} is clickable`);
+    await page.mouse.click(p.x, p.y);
+    await nextFrame(page);
+  };
+  const reload = async () => {
+    await page.reload();
+    await page.waitForSelector("body[data-ready='1']", { timeout: 15000 });
+    await nextFrame(page);
+  };
+  const message = (text) => page.waitForFunction((t) => window.cubist.message === t, text, { timeout: 5000 });
+
+  // A first visit: the starter shape, nothing restored.
+  assert.equal(await api(() => window.cubist.restoredFromAutosave), false, "first visit: nothing to restore");
+  assert.equal(await api(() => window.cubist.voxelCount), 6, "first visit: the starter shape");
+
+  // Build a few blocks: a teal pair (mirrored) and a pink one on top of one of them.
+  await page.keyboard.press("x");
+  await clickAt(await api(() => window.cubist.swatchScreenPos(5)), "teal swatch");
+  await clickAt(await floorPos(-4, 3), "floor (-4, 3)");
+  await page.keyboard.press("x");
+  await clickAt(await api(() => window.cubist.swatchScreenPos(9)), "pink swatch");
+  await clickAt(await facePos(-4, 0, 3, "+y"), "top of (-4, 0, 3)");
+  const built = await voxels();
+  assert.equal(built.length, 9);
+  await page.mouse.move(640, 20);
+  await nextFrame(page);
+  await page.screenshot({ path: "screenshots/e2e-27-before-refresh.png" });
+
+  // Refresh: still there, with a note saying so.
+  await reload();
+  assert.deepEqual(await voxels(), built, "the blocks survived the refresh");
+  assert.equal(await api(() => window.cubist.restoredFromAutosave), true);
+  await message("Restored your model (9 blocks)");
+  await page.mouse.move(640, 20);
+  await nextFrame(page);
+  await page.screenshot({ path: "screenshots/e2e-28-after-refresh.png" });
+  assert.equal(await api(() => window.cubist.undoDepth), 0, "undo history starts fresh after a refresh");
+
+  // New: an empty model; Ctrl+Z brings the old one back; a second New on empty says so.
+  const newPos = await api(() => window.cubist.newScreenPos());
+  await clickAt(newPos, "New button");
+  assert.deepEqual(await voxels(), [], "New empties the model");
+  await message("New model (Ctrl+Z brings the old one back)");
+  await page.keyboard.press("Control+z");
+  await nextFrame(page);
+  assert.deepEqual(await voxels(), built, "Ctrl+Z after New brings it back");
+  await page.keyboard.press("Control+y");
+  await nextFrame(page);
+  await clickAt(newPos, "New button");
+  await message("The model is already empty");
+
+  // An empty model is kept as empty through a refresh (not swapped for the starter shape).
+  await reload();
+  assert.deepEqual(await voxels(), [], "still empty after a refresh");
+  await message("Restored your model (0 blocks)");
+
+  // A damaged saved model is ignored: the page starts with the starter shape.
+  await api(() => localStorage.setItem("cubist.autosave", "{ damaged"));
+  await reload();
+  assert.equal(await api(() => window.cubist.restoredFromAutosave), false, "damaged entry not restored");
+  assert.equal(await api(() => window.cubist.voxelCount), 6, "starter shape instead");
+});
 
 console.log("e2e: all checks passed");

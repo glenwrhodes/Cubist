@@ -16,7 +16,8 @@
     "check": "npm run typecheck && npm run test && npm run build",
     "screenshot": "vite build --logLevel warn && node scripts/screenshot.mjs",
     "e2e": "vite build --logLevel warn && node scripts/e2e.mjs",
-    "render:obj": "vite build --logLevel warn && node scripts/render-export.mjs"
+    "render:obj": "vite build --logLevel warn && node scripts/render-export.mjs",
+    "docs:shots": "vite build --logLevel warn && node scripts/readme-shots.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"

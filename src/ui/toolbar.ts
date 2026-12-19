@@ -22,6 +22,8 @@ const MIRROR_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.
 const UNDO_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
 const REDO_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
 
+// A blank page with a plus (New).
+const NEW_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M13.5 3.5v5h5M12 11.5v6M9 14.5h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 // An open folder (Open) and a tray with a down arrow (Save, which downloads the file).
 const OPEN_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18.5V6a1.5 1.5 0 0 1 1.5-1.5h4l2 2.5h7A1.5 1.5 0 0 1 19 8.5V10" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M3 18.5L6 11h16l-3 7.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>`;
 const SAVE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
@@ -36,6 +38,7 @@ export interface ToolbarHandlers {
   onMirrorToggle(): void;
   onUndo(): void;
   onRedo(): void;
+  onNew(): void;
   onOpen(): void;
   onSave(): void;
   onExport(): void;
@@ -54,6 +57,7 @@ export interface Toolbar {
   mirrorButton(): HTMLElement;
   undoButton(): HTMLElement;
   redoButton(): HTMLElement;
+  newButton(): HTMLElement;
   openButton(): HTMLElement;
   saveButton(): HTMLElement;
   exportButton(): HTMLElement;
@@ -112,6 +116,8 @@ export function createToolbar(root: HTMLElement, tool: Tool, color: number, on: 
   const meshButton = toggleButton("mesh", MESH_ICON, "Mesh", "M", "Show the mesh (M)", () => on.onMeshToggle());
   const openButton = iconButton("tool icon", OPEN_ICON, "Open (Ctrl+O)", () => on.onOpen());
   const saveButton = iconButton("tool icon", SAVE_ICON, "Save (Ctrl+S)", () => on.onSave());
+  const newButton = iconButton("tool icon", NEW_ICON, "New model (Ctrl+Z brings the old one back)", () => on.onNew());
+  newButton.dataset.action = "new";
   openButton.dataset.action = "open";
   saveButton.dataset.action = "save";
   const exportButton = document.createElement("button");
@@ -124,7 +130,7 @@ export function createToolbar(root: HTMLElement, tool: Tool, color: number, on: 
     divider(), mirrorButton,
     divider(), undoButton, redoButton,
     divider(), meshButton,
-    divider(), openButton, saveButton, exportButton,
+    divider(), newButton, openButton, saveButton, exportButton,
   );
 
   const palette = document.createElement("div");
@@ -168,6 +174,7 @@ export function createToolbar(root: HTMLElement, tool: Tool, color: number, on: 
     mirrorButton: () => mirrorButton,
     undoButton: () => undoButton,
     redoButton: () => redoButton,
+    newButton: () => newButton,
     openButton: () => openButton,
     saveButton: () => saveButton,
     exportButton: () => exportButton,

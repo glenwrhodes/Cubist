@@ -6,6 +6,8 @@ import type { Vec3 } from "./core/mesher";
 import { describeChange, meshStats, type MeshStats } from "./core/meshStats";
 import { DEFAULT_COLOR } from "./core/palette";
 import { starterGrid } from "./core/starter";
+import { browserStore, loadAutosave, writeAutosave } from "./core/autosave";
+import { VoxelGrid } from "./core/grid";
 import { EXPORT_NAMES, exportObj } from "./core/objExport";
 import { zipStore } from "./core/zip";
 import { createOpenInput, downloadBytes, downloadText } from "./ui/files";
@@ -25,7 +27,10 @@ const viewport = document.getElementById("viewport");
 const uiRoot = document.getElementById("ui");
 if (!viewport || !uiRoot) throw new Error("Missing #viewport or #ui element");
 
-const grid = starterGrid();
+// The model from last time (autosaved in this browser), or the starter shape on a first visit.
+const store = browserStore();
+const restored = store ? loadAutosave(store) : null;
+const grid = restored ?? starterGrid();
 const view = mountScene(viewport, grid);
 
 const state = { tool: "place" as Tool, color: DEFAULT_COLOR, meshView: false, mirror: false };
@@ -50,6 +55,7 @@ const toolbar = createToolbar(uiRoot, state.tool, state.color, {
   onMirrorToggle: () => toggleMirror(),
   onUndo: () => undo(),
   onRedo: () => redo(),
+  onNew: () => newModel(),
   onOpen: () => openInput.pick(),
   onSave: () => save(),
   onExport: () => exportModel(),
@@ -57,6 +63,28 @@ const toolbar = createToolbar(uiRoot, state.tool, state.color, {
 
 const toast = createToast(uiRoot);
 const blocks = (n: number) => `${n} ${n === 1 ? "block" : "blocks"}`;
+if (restored) toast.show(`Restored your model (${blocks(restored.size)})`);
+
+/** New: clears the model, as one edit, so Ctrl+Z brings the old one back. */
+function newModel(): void {
+  const changes = replaceAll(grid, new VoxelGrid());
+  if (!changes.length) {
+    toast.show("The model is already empty");
+    return;
+  }
+  history.record(changes);
+  afterGridChange();
+  toast.show("New model (Ctrl+Z brings the old one back)");
+}
+
+let autosaveWarned = false;
+/** Keeps the model in this browser so a refresh doesn't lose it. Warns once if the browser won't store it. */
+function autosave(): void {
+  if (store && writeAutosave(store, grid)) return;
+  if (autosaveWarned) return;
+  autosaveWarned = true;
+  toast.show("Couldn't autosave: this browser's storage is full or turned off", "error");
+}
 
 /** Save: downloads the model as model.cubist. */
 function save(): void {
@@ -117,9 +145,10 @@ function toggleMirror(): void {
 /** Bumped on every change to the grid, so the preview knows to look again. */
 let gridVersion = 0;
 
-/** Everything that follows a change to the grid: an edit, an undo or a redo. */
+/** Everything that follows a change to the grid: an edit, an undo, a redo, Open or New. */
 function afterGridChange(): void {
   gridVersion++;
+  autosave();
   refreshVoxelMesh(view.voxelMesh, grid);
   const before = stats;
   stats = currentStats();
@@ -173,4 +202,9 @@ attachPointerInput(view.canvas, {
   },
 });
 
-installApi({ grid, view, toolbar, toast, state, history, getPreviews: () => previews, getStats: () => stats });
+installApi({
+  grid, view, toolbar, toast, state, history,
+  restoredFromAutosave: restored !== null,
+  getPreviews: () => previews,
+  getStats: () => stats,
+});
