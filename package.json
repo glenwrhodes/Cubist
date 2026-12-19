@@ -1,0 +1,29 @@
+{
+  "name": "cubist",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Cubist: a small voxel editor with mirror mode and OBJ export.",
+  "author": "Tiny Moosh Games Inc.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "prestart": "node scripts/ensure-deps.mjs",
+    "start": "vite",
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run test && npm run build",
+    "screenshot": "node scripts/screenshot.mjs"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}
