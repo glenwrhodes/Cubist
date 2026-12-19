@@ -1,4 +1,4 @@
-export type Shortcut = "undo" | "redo" | "mesh";
+export type Shortcut = "undo" | "redo" | "mesh" | "mirror";
 
 /** The parts of a KeyboardEvent the shortcuts look at. */
 export interface KeyPress {
@@ -12,7 +12,8 @@ export interface KeyPress {
 
 /**
  * Maps a key press to an action. Ctrl (or Cmd) + Z undoes; Ctrl+Y or
- * Ctrl+Shift+Z redoes (held keys repeat). M toggles the mesh view (no repeat).
+ * Ctrl+Shift+Z redoes (held keys repeat). M toggles the mesh view and X
+ * toggles mirror mode (neither repeats while held).
  */
 export function shortcutFor(e: KeyPress): Shortcut | null {
   const key = e.key.toLowerCase();
@@ -22,7 +23,9 @@ export function shortcutFor(e: KeyPress): Shortcut | null {
     if (key === "y" && !e.shiftKey) return "redo";
     return null;
   }
-  if (key === "m" && !e.repeat) return "mesh";
+  if (e.repeat) return null;
+  if (key === "m") return "mesh";
+  if (key === "x") return "mirror";
   return null;
 }
 

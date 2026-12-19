@@ -13,6 +13,9 @@ const TOOL_ICONS: Record<Tool, string> = {
 // A square split into two triangles: the mesh view.
 const MESH_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4.5 19.5l15-15" stroke="currentColor" stroke-width="2"/></svg>`;
 
+// Two halves of a shape reflected across a dashed centre line: mirror mode.
+const MIRROR_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5v3M12 9.5v5M12 18.5v3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M9 6L3 18h6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M15 6l6 12h-6z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>`;
+
 // Curved arrows: back (undo) and forward (redo).
 const UNDO_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
 const REDO_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
@@ -21,6 +24,7 @@ export interface ToolbarHandlers {
   onTool(tool: Tool): void;
   onColor(color: number): void;
   onMeshToggle(): void;
+  onMirrorToggle(): void;
   onUndo(): void;
   onRedo(): void;
 }
@@ -29,11 +33,13 @@ export interface Toolbar {
   setTool(tool: Tool): void;
   setColor(color: number): void;
   setMeshView(on: boolean): void;
+  setMirror(on: boolean): void;
   /** Enables the undo/redo buttons when there's something to undo/redo. */
   setHistory(undoDepth: number, redoDepth: number): void;
   toolButton(tool: Tool): HTMLElement;
   swatch(color: number): HTMLElement;
   meshButton(): HTMLElement;
+  mirrorButton(): HTMLElement;
   undoButton(): HTMLElement;
   redoButton(): HTMLElement;
 }
@@ -44,6 +50,17 @@ function iconButton(className: string, icon: string, label: string, onClick: () 
   b.innerHTML = icon;
   b.title = label;
   b.setAttribute("aria-label", label);
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+/** A labelled on/off button with its keyboard shortcut shown, e.g. Mesh (M). */
+function toggleButton(name: string, icon: string, label: string, key: string, title: string, onClick: () => void): HTMLButtonElement {
+  const b = document.createElement("button");
+  b.className = "tool toggle";
+  b.dataset.toggle = name;
+  b.title = title;
+  b.innerHTML = `${icon}<span>${label}</span><kbd>${key}</kbd>`;
   b.addEventListener("click", onClick);
   return b;
 }
@@ -76,13 +93,9 @@ export function createToolbar(root: HTMLElement, tool: Tool, color: number, on: 
   undoButton.dataset.action = "undo";
   redoButton.dataset.action = "redo";
 
-  const meshButton = document.createElement("button");
-  meshButton.className = "tool toggle";
-  meshButton.dataset.toggle = "mesh";
-  meshButton.title = "Show the mesh (M)";
-  meshButton.innerHTML = `${MESH_ICON}<span>Mesh</span><kbd>M</kbd>`;
-  meshButton.addEventListener("click", () => on.onMeshToggle());
-  tools.append(divider(), undoButton, redoButton, divider(), meshButton);
+  const mirrorButton = toggleButton("mirror", MIRROR_ICON, "Mirror", "X", "Mirror left and right (X)", () => on.onMirrorToggle());
+  const meshButton = toggleButton("mesh", MESH_ICON, "Mesh", "M", "Show the mesh (M)", () => on.onMeshToggle());
+  tools.append(divider(), mirrorButton, divider(), undoButton, redoButton, divider(), meshButton);
 
   const palette = document.createElement("div");
   palette.className = "panel palette";
@@ -112,6 +125,9 @@ export function createToolbar(root: HTMLElement, tool: Tool, color: number, on: 
     setMeshView(on) {
       meshButton.setAttribute("aria-pressed", String(on));
     },
+    setMirror(on) {
+      mirrorButton.setAttribute("aria-pressed", String(on));
+    },
     toolButton: (t) => toolButtons.get(t)!,
     swatch: (c) => swatches[c],
     setHistory(undoDepth, redoDepth) {
@@ -119,12 +135,14 @@ export function createToolbar(root: HTMLElement, tool: Tool, color: number, on: 
       redoButton.disabled = redoDepth === 0;
     },
     meshButton: () => meshButton,
+    mirrorButton: () => mirrorButton,
     undoButton: () => undoButton,
     redoButton: () => redoButton,
   };
   ui.setTool(tool);
   ui.setColor(color);
   ui.setMeshView(false);
+  ui.setMirror(false);
   ui.setHistory(0, 0);
   return ui;
 }

@@ -11,6 +11,7 @@ import { createToolbar } from "./ui/toolbar";
 import { setGhost } from "./view/ghost";
 import { attachPointerInput } from "./view/input";
 import { setMeshView, updateMeshLines } from "./view/meshLines";
+import { setMirrorPlane } from "./view/mirrorPlane";
 import { pickAt } from "./view/picking";
 import { mountScene } from "./view/scene";
 import { refreshVoxelMesh } from "./view/voxelMesh";
@@ -22,7 +23,7 @@ if (!viewport || !uiRoot) throw new Error("Missing #viewport or #ui element");
 const grid = starterGrid();
 const view = mountScene(viewport, grid);
 
-const state = { tool: "place" as Tool, color: DEFAULT_COLOR, meshView: false };
+const state = { tool: "place" as Tool, color: DEFAULT_COLOR, meshView: false, mirror: false };
 
 /** Face count straight from the built geometry: 6 indices (2 triangles) per face. */
 const currentStats = (): MeshStats => meshStats(grid.size, view.voxelMesh.geometry.getIndex()!.count / 6);
@@ -41,6 +42,7 @@ const toolbar = createToolbar(uiRoot, state.tool, state.color, {
     toolbar.setColor(color);
   },
   onMeshToggle: () => toggleMeshView(),
+  onMirrorToggle: () => toggleMirror(),
   onUndo: () => undo(),
   onRedo: () => redo(),
 });
@@ -51,6 +53,13 @@ function toggleMeshView(): void {
   toolbar.setMeshView(state.meshView);
   readout.setVisible(state.meshView);
   readout.update(stats, null);
+}
+
+/** Mirror mode: for now it only shows the plane at x = 0; edits aren't mirrored yet. */
+function toggleMirror(): void {
+  state.mirror = !state.mirror;
+  setMirrorPlane(view.mirrorPlane, state.mirror);
+  toolbar.setMirror(state.mirror);
 }
 
 /** Everything that follows a change to the grid: an edit, an undo or a redo. */
@@ -71,7 +80,7 @@ function redo(): void {
   if (history.redo(grid)) afterGridChange();
 }
 
-attachShortcuts({ undo, redo, mesh: toggleMeshView });
+attachShortcuts({ undo, redo, mesh: toggleMeshView, mirror: toggleMirror });
 
 let pointer: { x: number; y: number } | null = null;
 let preview: Vec3 | null = null;

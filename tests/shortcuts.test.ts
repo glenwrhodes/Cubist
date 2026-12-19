@@ -25,6 +25,14 @@ describe("shortcutFor", () => {
     expect(shortcutFor(press("m", { ctrlKey: true }))).toBeNull();
   });
 
+  it("X toggles mirror mode, but not while held or with a modifier (Ctrl+X stays cut)", () => {
+    expect(shortcutFor(press("x"))).toBe("mirror");
+    expect(shortcutFor(press("X", { shiftKey: true }))).toBe("mirror");
+    expect(shortcutFor(press("x", { repeat: true }))).toBeNull();
+    expect(shortcutFor(press("x", { ctrlKey: true }))).toBeNull();
+    expect(shortcutFor(press("x", { altKey: true }))).toBeNull();
+  });
+
   it("ignores everything else", () => {
     expect(shortcutFor(press("z"))).toBeNull();
     expect(shortcutFor(press("z", { ctrlKey: true, altKey: true }))).toBeNull();

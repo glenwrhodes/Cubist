@@ -44,6 +44,10 @@ export interface CubistApi {
   readonly meshStats: MeshStats;
   /** Client (x, y) of the centre of the Mesh toggle button. */
   meshToggleScreenPos(): Point;
+  /** Whether mirror mode is on (the plane at x = 0 is showing). */
+  readonly mirror: boolean;
+  /** Client (x, y) of the centre of the Mirror toggle button. */
+  mirrorToggleScreenPos(): Point;
   /** How many edits can be undone. */
   readonly undoDepth: number;
   /** How many undone edits can be redone. */
@@ -64,7 +68,7 @@ export interface ApiDeps {
   grid: VoxelGrid;
   view: Viewport;
   toolbar: Toolbar;
-  state: { readonly tool: Tool; readonly color: number; readonly meshView: boolean };
+  state: { readonly tool: Tool; readonly color: number; readonly meshView: boolean; readonly mirror: boolean };
   history: { readonly undoDepth: number; readonly redoDepth: number };
   getPreview: () => Vec3 | null;
   getStats: () => MeshStats;
@@ -152,6 +156,10 @@ export function installApi({ grid, view, toolbar, state, history, getPreview, ge
       return { ...getStats() };
     },
     meshToggleScreenPos: () => centreOf(toolbar.meshButton()),
+    get mirror() {
+      return state.mirror;
+    },
+    mirrorToggleScreenPos: () => centreOf(toolbar.mirrorButton()),
     get undoDepth() {
       return history.undoDepth;
     },

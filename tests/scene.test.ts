@@ -6,6 +6,7 @@ import { BACKGROUND, buildWorld } from "../src/view/scene";
 import { buildVoxelGeometry, FACE_SHADE, refreshVoxelMesh } from "../src/view/voxelMesh";
 import { meshGrid } from "../src/core/mesher";
 import { MESH_VIEW_DIM, setMeshView } from "../src/view/meshLines";
+import { setMirrorPlane } from "../src/view/mirrorPlane";
 
 describe("buildWorld", () => {
   const grid = starterGrid();
@@ -97,6 +98,38 @@ describe("buildWorld", () => {
     setMeshView(meshLines, mesh, false);
     expect(meshLines.visible).toBe(false);
     expect((mesh.material as THREE.MeshBasicMaterial).color.r).toBe(1);
+  });
+
+  it("mirror plane: hidden at first, a sheet at x = 0 over the whole grid, with a floor line", () => {
+    const { scene: sc, mirrorPlane } = buildWorld(starterGrid());
+    expect(sc.children).toContain(mirrorPlane);
+    expect(mirrorPlane.visible).toBe(false);
+    const sheet = mirrorPlane.getObjectByName("mirror-sheet") as THREE.Mesh;
+    const box = new THREE.Box3().setFromObject(sheet);
+    expect(box.min.toArray()).toEqual([0, 0, -16]);
+    expect(box.max.toArray()).toEqual([0, 32, 16]);
+    const mat = sheet.material as THREE.MeshBasicMaterial;
+    expect(mat.transparent).toBe(true);
+    expect(mat.depthWrite).toBe(false);
+    // Fades from the floor upwards.
+    const col = sheet.geometry.getAttribute("color");
+    const alphaAt = (y: number) => {
+      const pos = sheet.geometry.getAttribute("position");
+      for (let i = 0; i < pos.count; i++) if (pos.getY(i) === y) return col.getW(i);
+      throw new Error(`no vertex at y = ${y}`);
+    };
+    expect(alphaAt(0)).toBeGreaterThan(alphaAt(32));
+
+    const line = new THREE.Box3().setFromObject(mirrorPlane.getObjectByName("mirror-line")!);
+    expect(line.min.x).toBeCloseTo(-0.04);
+    expect(line.max.x).toBeCloseTo(0.04);
+    expect([line.min.z, line.max.z]).toEqual([-16, 16]);
+    expect(line.min.y).toBeGreaterThan(0); // just above the floor grid
+
+    setMirrorPlane(mirrorPlane, true);
+    expect(mirrorPlane.visible).toBe(true);
+    setMirrorPlane(mirrorPlane, false);
+    expect(mirrorPlane.visible).toBe(false);
   });
 
   it("shades tops brightest and sides a step darker", () => {

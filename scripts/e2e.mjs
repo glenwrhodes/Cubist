@@ -384,4 +384,74 @@ await withApp(async (page) => {
   assert.equal(await voxel(-5, 2, 4), 7, "redo did nothing: the tower top is still blue");
 });
 
+// --- Fresh page: mirror mode toggle and plane -----------------------------------
+await withApp(async (page) => {
+  const api = (expr, ...args) => page.evaluate(expr, ...args);
+  const mirror = () => api(() => window.cubist.mirror);
+  const pressed = () => page.evaluate(() => document.querySelector('[data-toggle="mirror"]').getAttribute("aria-pressed"));
+  const key = async (combo) => {
+    await page.keyboard.press(combo);
+    await nextFrame(page);
+  };
+  const away = async () => {
+    await page.mouse.move(640, 20);
+    await nextFrame(page);
+  };
+  const drag = async (from, to) => {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 20 });
+    await page.mouse.up();
+    await page.waitForTimeout(900); // let damping settle
+  };
+
+  assert.equal(await mirror(), false, "mirror starts off");
+  assert.equal(await pressed(), "false");
+
+  await key("x");
+  assert.equal(await mirror(), true, "X turns mirror on");
+  assert.equal(await pressed(), "true", "Mirror button shows pressed");
+  // The preview cube still shows on a cell behind the plane.
+  const behind = await api(() => window.cubist.floorScreenPos(-4, 3));
+  await page.mouse.move(behind.x, behind.y);
+  await nextFrame(page);
+  assert.deepEqual(await api(() => window.cubist.preview), [-4, 0, 3], "preview behind the plane");
+  await page.screenshot({ path: "screenshots/e2e-14-mirror-on.png" });
+
+  // Orbit round the plane: swing left, then round to look along it from the front.
+  await drag({ x: 760, y: 420 }, { x: 520, y: 400 });
+  await away();
+  await page.screenshot({ path: "screenshots/e2e-15-mirror-orbit.png" });
+  await drag({ x: 760, y: 420 }, { x: 420, y: 380 });
+  await away();
+  await page.screenshot({ path: "screenshots/e2e-16-mirror-orbit-more.png" });
+  assert.equal(await mirror(), true, "orbiting leaves mirror on");
+  assert.equal(await api(() => window.cubist.voxelCount), 6, "orbiting didn't edit");
+
+  // Editing isn't mirrored yet: a click places one block.
+  const floor = await api(() => window.cubist.floorScreenPos(-6, 2));
+  assert.ok(floor, "floor (-6, 2) clickable");
+  await page.mouse.click(floor.x, floor.y);
+  await nextFrame(page);
+  assert.equal(await api(() => window.cubist.getVoxel(-6, 0, 2)), 1, "placed at (-6, 0, 2)");
+  assert.equal(await api(() => window.cubist.getVoxel(5, 0, 2)), undefined, "not mirrored yet");
+  assert.equal(await api(() => window.cubist.voxelCount), 7);
+
+  // The button turns it off and on; Ctrl+X and a held X don't toggle it.
+  const btn = await api(() => window.cubist.mirrorToggleScreenPos());
+  await page.mouse.click(btn.x, btn.y);
+  await nextFrame(page);
+  assert.equal(await mirror(), false, "button turns mirror off");
+  assert.equal(await pressed(), "false");
+  await key("Control+x");
+  assert.equal(await mirror(), false, "Ctrl+X doesn't toggle");
+  await page.keyboard.down("x");
+  await page.keyboard.down("x"); // auto-repeat
+  await page.keyboard.up("x");
+  await nextFrame(page);
+  assert.equal(await mirror(), true, "a held X toggles once");
+  await key("Shift+X");
+  assert.equal(await mirror(), false, "Shift+X works too");
+});
+
 console.log("e2e: all checks passed");
