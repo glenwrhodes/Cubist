@@ -117,7 +117,7 @@ export function createToolbar(root: HTMLElement, tool: Tool, color: number, on: 
   const exportButton = document.createElement("button");
   exportButton.className = "tool";
   exportButton.dataset.action = "export";
-  exportButton.title = "Export OBJ (model.zip with model.obj and model.mtl)";
+  exportButton.title = "Export OBJ (model.zip: model.obj, model.mtl and model.png)";
   exportButton.innerHTML = `${EXPORT_ICON}<span>OBJ</span>`;
   exportButton.addEventListener("click", () => on.onExport());
   tools.append(

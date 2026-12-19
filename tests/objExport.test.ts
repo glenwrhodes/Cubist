@@ -1,24 +1,26 @@
 import { describe, expect, it } from "vitest";
 import { VoxelGrid } from "../src/core/grid";
 import { meshGrid } from "../src/core/mesher";
-import { exportObj, materialName, srgbToLinear } from "../src/core/objExport";
+import { exportObj, materialName, paletteUv, TEXTURE_CELL, TEXTURE_SIZE } from "../src/core/objExport";
 import { PALETTE } from "../src/core/palette";
 import { starterGrid } from "../src/core/starter";
+import { decodePng } from "./pngDecode";
 
 /** Parses the bits of an OBJ the tests look at. */
 function readObj(obj: string) {
   const lines = obj.split("\n");
   const v = lines.filter((l) => l.startsWith("v ")).map((l) => l.slice(2).split(" ").map(Number));
+  const vt = lines.filter((l) => l.startsWith("vt ")).map((l) => l.slice(3).split(" ").map(Number));
   const vn = lines.filter((l) => l.startsWith("vn ")).map((l) => l.slice(3).split(" ").map(Number));
-  const faces: { material: string; verts: number[]; normal: number }[] = [];
+  const faces: { material: string; verts: number[]; uvs: number[]; normal: number }[] = [];
   let material = "";
   for (const l of lines) {
     if (l.startsWith("usemtl ")) material = l.slice(7);
     if (!l.startsWith("f ")) continue;
-    const refs = l.slice(2).split(" ").map((r) => r.split("//").map(Number));
-    faces.push({ material, verts: refs.map((r) => r[0]), normal: refs[0][1] });
+    const refs = l.slice(2).split(" ").map((r) => r.split("/").map(Number));
+    faces.push({ material, verts: refs.map((r) => r[0]), uvs: refs.map((r) => r[1]), normal: refs[0][2] });
   }
-  return { lines, v, vn, faces };
+  return { lines, v, vt, vn, faces };
 }
 
 const sub = (a: number[], b: number[]) => a.map((x, i) => x - b[i]);
@@ -74,16 +76,42 @@ describe("exportObj", () => {
     expect(faces.filter((f) => f.material === "purple")).toHaveLength(6);
   });
 
-  it("MTL: one material per palette colour, Kd in linear RGB", () => {
+  it("MTL: one material per palette colour, each taking its colour from the texture under a white Kd", () => {
     const { mtl } = exportObj(starterGrid());
     const names = mtl.split("\n").filter((l) => l.startsWith("newmtl ")).map((l) => l.slice(7));
-    expect(names).toHaveLength(16);
     expect(names).toEqual(PALETTE.map((_, i) => materialName(i)));
     expect(names).toContain("light_grey");
-    const red = mtl.split("newmtl red\n")[1].split("\n")[0];
-    expect(red).toBe(`Kd ${[0xe8, 0x43, 0x3f].map((c) => srgbToLinear(c).toFixed(6)).join(" ")}`);
-    expect(srgbToLinear(255)).toBe(1);
-    expect(srgbToLinear(0)).toBe(0);
-    expect(srgbToLinear(128)).toBeCloseTo(0.21586, 5);
+    const blocks = mtl.split("newmtl ").slice(1);
+    expect(blocks).toHaveLength(16);
+    for (const b of blocks) {
+      expect(b).toContain("\nKd 1 1 1\n");
+      expect(b).toContain("\nmap_Kd model.png\n");
+    }
+    expect(mtl).toContain("# Red #e8433f\nnewmtl red\n");
+  });
+
+  it("every corner of a face points at the centre of its colour's cell in the texture", () => {
+    const { vt, faces } = readObj(exportObj(starterGrid()).obj);
+    expect(vt).toHaveLength(16);
+    const byName = new Map(PALETTE.map((_, i) => [materialName(i), i]));
+    for (const f of faces) {
+      const color = byName.get(f.material)!;
+      expect(new Set(f.uvs).size).toBe(1); // one UV for the whole face
+      const [u, v] = vt[f.uvs[0] - 1];
+      expect([u, v]).toEqual(paletteUv(color));
+      // That point is inside the colour's cell, half a cell from either edge.
+      expect(Math.floor(u * TEXTURE_SIZE.width / TEXTURE_CELL)).toBe(color);
+    }
+  });
+
+  it("the texture is the palette: each cell is its colour's exact sRGB bytes", () => {
+    const { png } = exportObj(starterGrid());
+    const img = decodePng(png);
+    expect([img.width, img.height]).toEqual([TEXTURE_SIZE.width, TEXTURE_SIZE.height]);
+    PALETTE.forEach((c, i) => {
+      for (const [dx, dy] of [[0, 0], [TEXTURE_CELL - 1, TEXTURE_CELL - 1], [TEXTURE_CELL / 2, TEXTURE_CELL / 2]]) {
+        expect(img.pixel(i * TEXTURE_CELL + dx, dy)).toBe(c);
+      }
+    });
   });
 });

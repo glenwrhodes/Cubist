@@ -8,6 +8,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { nextFrame, withApp } from "./browser.mjs";
+import { readStoredZip } from "./zipread.mjs";
 
 const shot = (page, name) => page.screenshot({ path: `screenshots/e2e-${name}.png` });
 
@@ -676,6 +677,10 @@ try {
     };
     /** Waits until the message reads `text` exactly. */
     const message = (text) => page.waitForFunction((t) => window.cubist.message === t, text, { timeout: 5000 });
+    // Keep one file-chooser listener for the whole page. Playwright only intercepts
+    // the picker while something listens, and toggles that without waiting as
+    // listeners come and go; a key press racing the toggle loses its picker.
+    page.on("filechooser", () => {});
     const starter = await voxels();
 
     // Build something: a red block with yellow on it, and a mirrored blue pair.
@@ -778,17 +783,16 @@ try {
     assert.equal(download.suggestedFilename(), "model.zip");
     const zipPath = join(tmp, "model.zip");
     await download.saveAs(zipPath);
-    const zip = readFileSync(zipPath);
-    assert.equal(zip.readUInt32LE(0), 0x04034b50, "starts with a zip header");
-    assert.equal(zip.readUInt32LE(zip.length - 22), 0x06054b50, "ends with a zip directory");
-    // The files are stored uncompressed, so their text can be read straight out of the zip.
-    const text = zip.toString("latin1");
-    assert.ok(text.includes("model.obj") && text.includes("model.mtl"), "both files are in the zip");
-    const obj = text.slice(text.indexOf("# Cubist OBJ export"), text.indexOf("# Cubist palette"));
+    const files = readStoredZip(readFileSync(zipPath));
+    assert.deepEqual([...files.keys()], ["model.obj", "model.mtl", "model.png"], "OBJ, MTL and palette texture in the zip");
+    const obj = files.get("model.obj").toString("utf8");
+    const mtl = files.get("model.mtl").toString("utf8");
     const faceLines = obj.split("\n").filter((l) => l.startsWith("f "));
     assert.equal(faceLines.length, faces, "the OBJ has the faces the mesh view counts");
     assert.ok(obj.includes("mtllib model.mtl"));
-    assert.equal(text.split("newmtl ").length - 1, 16, "one material per palette colour");
+    assert.equal(mtl.split("newmtl ").length - 1, 16, "one material per palette colour");
+    assert.equal(mtl.split("map_Kd model.png").length - 1, 16, "each takes its colour from the texture");
+    assert.equal(files.get("model.png").readUInt32BE(0), 0x89504e47, "model.png is a PNG");
     await message(`Exported model.zip (${faces} faces, ${triangles} triangles)`);
     await page.mouse.move(640, 20);
     await nextFrame(page);

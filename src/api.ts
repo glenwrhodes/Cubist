@@ -67,12 +67,15 @@ export interface CubistApi {
   voxels(): [number, number, number, number][];
   /** Client (x, y) of the centre of the Save button (it downloads model.cubist). */
   saveScreenPos(): Point;
-  /** Client (x, y) of the centre of the Export (OBJ) button (it downloads model.zip with model.obj and model.mtl). */
+  /** Client (x, y) of the centre of the Export (OBJ) button (it downloads model.zip with model.obj, model.mtl and the palette texture model.png). */
   exportScreenPos(): Point;
   /**
    * Client (x, y) of the centre of the Open button. Clicking it (or Ctrl+O)
    * shows the system file picker; in Playwright, catch it with
-   * `page.waitForEvent("filechooser")` and `chooser.setFiles(path)`.
+   * `page.waitForEvent("filechooser")` and `chooser.setFiles(path)`. Add a
+   * lasting `page.on("filechooser", ...)` listener first: Playwright only
+   * intercepts the picker while someone listens, and a picker that appears
+   * while it's switching that back on is lost (headless Chrome cancels it).
    */
   openScreenPos(): Point;
   /**

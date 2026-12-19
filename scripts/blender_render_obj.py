@@ -45,17 +45,46 @@ scene = bpy.context.scene
 work = tempfile.mkdtemp(prefix="cubist-blender-")
 with zipfile.ZipFile(zip_path) as z:
     names = z.namelist()
-    if "model.obj" not in names or "model.mtl" not in names:
-        raise SystemExit(f"model.zip should hold model.obj and model.mtl, but has {names}")
+    if not {"model.obj", "model.mtl", "model.png"} <= set(names):
+        raise SystemExit(f"model.zip should hold model.obj, model.mtl and model.png, but has {names}")
     bad = z.testzip()
     if bad:
         raise SystemExit(f"{bad} in model.zip is damaged")
     z.extractall(work)
 
 bpy.ops.wm.obj_import(filepath=os.path.join(work, "model.obj"))
-shutil.rmtree(work, ignore_errors=True)  # everything is in Blender now (no textures to keep)
 model = bpy.context.selected_objects[0]
 mesh = model.data
+
+
+def material_colours():
+    """For each material the faces use: what drives Base Color, and the sRGB colour the faces get."""
+    uv_layer = mesh.uv_layers.active
+    first_face = {}
+    for poly in mesh.polygons:
+        first_face.setdefault(poly.material_index, poly)
+    out = []
+    for index, poly in sorted(first_face.items()):
+        mat = mesh.materials[index]
+        bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+        base = bsdf.inputs["Base Color"]
+        entry = {"name": mat.name, "baseColorValue": [round(c, 4) for c in base.default_value[:3]]}
+        link = base.links[0] if base.is_linked else None
+        if link and link.from_node.type == "TEX_IMAGE":
+            img = link.from_node.image
+            u, v = uv_layer.data[poly.loop_indices[0]].uv
+            x = min(img.size[0] - 1, int(u * img.size[0]))
+            y = min(img.size[1] - 1, int(v * img.size[1]))  # Blender's pixel rows start at the bottom, like v
+            i = (y * img.size[0] + x) * img.channels
+            # For 8-bit images, .pixels are the file's own bytes / 255 (here sRGB, not converted).
+            rgb = [round(img.pixels[i + k] * 255) for k in range(3)]
+            entry.update({
+                "image": img.name,
+                "colorSpace": img.colorspace_settings.name,
+                "texel": "#" + "".join(f"{c:02x}" for c in rgb),
+            })
+        out.append(entry)
+    return out
 
 # A dark floor just under the model, so the blocks sit on something and cast shadows.
 bpy.ops.mesh.primitive_plane_add(size=200, location=(0, 0, -0.001))
@@ -121,9 +150,12 @@ scene.render.resolution_percentage = 100
 scene.view_settings.view_transform = "Standard"  # palette colours shown as they are, not tone-mapped
 scene.render.image_settings.file_format = "PNG"
 scene.render.filepath = os.path.abspath(out_path)
+colours = material_colours()
 bpy.ops.render.render(write_still=True)
+shutil.rmtree(work, ignore_errors=True)  # the texture had to stay on disk until the render was done
 
 print("CUBIST_RENDER " + json.dumps({
+    "colours": colours,
     "faces": len(mesh.polygons),
     "triangles": sum(len(p.vertices) - 2 for p in mesh.polygons),
     "vertices": len(mesh.vertices),

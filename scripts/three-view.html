@@ -1,0 +1,17 @@
+<!doctype html>
+<!-- Loads an exported model.obj + model.mtl with Three.js's own loaders and
+     renders it from Cubist's starting camera. Used by scripts/render-export.mjs,
+     which serves this page with a Vite dev server and supplies /export/*. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Cubist export in Three.js</title>
+    <style>
+      html, body { margin: 0; background: #1d2230; overflow: hidden; }
+      canvas { display: block; }
+    </style>
+  </head>
+  <body>
+    <script type="module" src="./three-view.js"></script>
+  </body>
+</html>

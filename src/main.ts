@@ -64,7 +64,7 @@ function save(): void {
   toast.show(`Saved ${SAVE_NAME} (${blocks(grid.size)})`);
 }
 
-/** Export OBJ: downloads model.zip holding model.obj and model.mtl. */
+/** Export OBJ: downloads model.zip holding model.obj, model.mtl and the palette texture model.png. */
 function exportModel(): void {
   if (grid.size === 0) {
     toast.show("Nothing to export: the model is empty", "error");
@@ -74,6 +74,7 @@ function exportModel(): void {
   downloadBytes(EXPORT_NAMES.zip, zipStore([
     { name: EXPORT_NAMES.obj, data: out.obj },
     { name: EXPORT_NAMES.mtl, data: out.mtl },
+    { name: EXPORT_NAMES.png, data: out.png },
   ]));
   toast.show(`Exported ${EXPORT_NAMES.zip} (${out.faces} faces, ${out.triangles} triangles)`);
 }

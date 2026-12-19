@@ -1,25 +1,39 @@
-// Exports a model from the real app and renders the export in Blender, so you
-// can see the same model drawn by a different program.
+// Exports a model from the real app and loads the export in two other programs,
+// so you can see the same model, in the same colours, drawn by each.
 //
 //   npm run render:obj
 //
 // 1. Opens a small demo model (a mushroom house) in headless Chrome, through the
 //    hidden Open input, and saves the app's view to screenshots/export-app.png.
 // 2. Clicks Export OBJ and catches model.zip.
-// 3. Runs Blender in background mode (no window) on that zip and saves its
-//    render, from the same camera, to screenshots/export-blender.png.
+// 3. Blender, in background mode (no window), imports it with its own OBJ
+//    importer and renders it from the same camera: screenshots/export-blender.png.
+// 4. Three.js loads it with its own OBJLoader and MTLLoader in headless Chrome
+//    and renders it from the same camera: screenshots/export-three.png.
+// Both report the colour each material ends up with; every one must be the
+// exact palette colour.
 //
 // Blender is found from the BLENDER environment variable, or the newest
 // "C:\Program Files\Blender Foundation\Blender *\blender.exe".
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { chromium } from "playwright-core";
+import { createServer } from "vite";
 import { nextFrame, withApp } from "./browser.mjs";
+import { readStoredZip } from "./zipread.mjs";
 
-const APP_SHOT = "screenshots/export-app.png";
-const BLENDER_SHOT = "screenshots/export-blender.png";
+const SHOTS = { app: "screenshots/export-app.png", blender: "screenshots/export-blender.png", three: "screenshots/export-three.png" };
+
+/** The palette straight from the app's source: material name -> "#rrggbb". */
+function appPalette() {
+  const src = readFileSync("src/core/palette.ts", "utf8");
+  const hexes = [...src.matchAll(/0x([0-9a-f]{6}),\s*\/\/\s*\d+\s+(.+)/gi)];
+  assert.equal(hexes.length, 16, "read 16 palette colours from palette.ts");
+  return new Map(hexes.map(([, hex, name]) => [name.trim().toLowerCase().replace(/\s+/g, "_"), `#${hex.toLowerCase()}`]));
+}
 
 function findBlender() {
   if (process.env.BLENDER) return process.env.BLENDER;
@@ -36,7 +50,7 @@ function findBlender() {
   throw new Error("Blender not found: set BLENDER to blender.exe");
 }
 
-/** A mushroom house, symmetric across x = 0 (cells x and -1 - x), as [x, y, z, colour]. */
+/** A mushroom house, symmetric across x = 0 (cells x and -1 - x), with a palette row behind, as [x, y, z, colour]. */
 function demoModel() {
   const [RED, YELLOW, GREEN, SKY, PINK, BROWN, TAN, WHITE] = [0, 2, 4, 6, 9, 10, 11, 12];
   const cells = new Map();
@@ -61,9 +75,22 @@ function demoModel() {
   both(-1, 3, -2, WHITE);
   both(-3, 1, 3, PINK); // flowers
   both(-3, 1, -2, YELLOW);
+  for (let i = 0; i < 16; i++) put(i - 8, 0, -5, i); // the whole palette in a row behind, so every material is checked
   return [...cells.values()];
 }
 
+/** Prints a program's material colours next to the palette and checks they match. */
+function checkColours(program, rows, palette) {
+  console.log(`${program} colours (palette -> what the faces get):`);
+  for (const r of rows) {
+    const ok = r.got === palette.get(r.name);
+    console.log(`  ${r.name.padEnd(11)} ${palette.get(r.name)} -> ${r.got}  ${ok ? "ok" : "WRONG"}${r.note ? `  (${r.note})` : ""}`);
+  }
+  for (const r of rows) assert.equal(r.got, palette.get(r.name), `${program}: ${r.name} should be ${palette.get(r.name)}`);
+  assert.equal(new Set(rows.map((r) => r.name)).size, palette.size, `${program}: all ${palette.size} palette colours checked`);
+}
+
+const palette = appPalette();
 const tmp = mkdtempSync(join(tmpdir(), "cubist-render-"));
 try {
   const model = join(tmp, "mushroom.cubist");
@@ -72,6 +99,7 @@ try {
   const zipPath = join(tmp, "model.zip");
   let stats;
 
+  // 1–2. The app: its view, then the export.
   await withApp(async (page) => {
     const api = (expr, ...args) => page.evaluate(expr, ...args);
     await page.setInputFiles(await api(() => window.cubist.openInputSelector), model);
@@ -80,19 +108,22 @@ try {
     await page.waitForFunction(() => window.cubist.message === null, null, { timeout: 10000 }); // let the "Opened" note fade
     await page.mouse.move(640, 20);
     await nextFrame(page);
-    await page.screenshot({ path: APP_SHOT });
+    await page.screenshot({ path: SHOTS.app });
 
     const pos = await api(() => window.cubist.exportScreenPos());
     const [download] = await Promise.all([page.waitForEvent("download"), page.mouse.click(pos.x, pos.y)]);
     await download.saveAs(zipPath);
     console.log(`App: ${voxels.length} blocks, ${await api(() => window.cubist.message)}`);
   });
+  const files = readStoredZip(readFileSync(zipPath));
+  console.log(`model.zip holds: ${[...files.keys()].join(", ")}`);
 
+  // 3. Blender.
   const blender = findBlender();
-  console.log(`Rendering with ${blender} (background mode)...`);
+  console.log(`\nRendering with ${blender} (background mode)...`);
   const run = spawnSync(
     blender,
-    ["-b", "--factory-startup", "--python-exit-code", "1", "--python", "scripts/blender_render_obj.py", "--", zipPath, resolve(BLENDER_SHOT)],
+    ["-b", "--factory-startup", "--python-exit-code", "1", "--python", "scripts/blender_render_obj.py", "--", zipPath, resolve(SHOTS.blender)],
     { encoding: "utf8", windowsHide: true, timeout: 10 * 60 * 1000 },
   );
   const line = (run.stdout ?? "").split("\n").find((l) => l.startsWith("CUBIST_RENDER "));
@@ -102,10 +133,58 @@ try {
   }
   const found = JSON.parse(line.slice("CUBIST_RENDER ".length));
   console.log(`Blender ${found.blender}: ${found.faces} faces, ${found.triangles} triangles, ${found.vertices} vertices`);
-  console.log(`Materials: ${found.materials.join(", ")}`);
   assert.equal(found.faces, stats.faces, "Blender sees the faces the app draws");
   assert.equal(found.triangles, stats.triangles, "and the same triangle count");
-  console.log(`Saved ${APP_SHOT} and ${BLENDER_SHOT}`);
+  checkColours(
+    "Blender",
+    found.colours.map((c) => {
+      assert.equal(c.colorSpace, "sRGB", `Blender reads ${c.name}'s texture as sRGB`);
+      return { name: c.name, got: c.texel, note: `Base Color from ${c.image}, ${c.colorSpace}` };
+    }),
+    palette,
+  );
+
+  // 4. Three.js, with its own loaders, served by a Vite dev server for this run only.
+  console.log("\nRendering with Three.js (OBJLoader + MTLLoader, headless Chrome)...");
+  const server = await createServer({
+    logLevel: "warn",
+    server: { port: 4318, strictPort: false, hmr: false },
+    optimizeDeps: { entries: ["scripts/three-view.html"] },
+  });
+  await server.listen();
+  const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    const types = { "model.obj": "text/plain", "model.mtl": "text/plain", "model.png": "image/png" };
+    await page.route("**/export/*", (route) => {
+      const name = new URL(route.request().url()).pathname.split("/").pop();
+      const body = files.get(name);
+      return body ? route.fulfill({ body, contentType: types[name] }) : route.fulfill({ status: 404 });
+    });
+    await page.goto(new URL("scripts/three-view.html", server.resolvedUrls.local[0]).href);
+    await page.waitForSelector("body[data-done='1']", { timeout: 60000 });
+    const error = await page.evaluate(() => window.threeError);
+    if (error) throw new Error(`Three.js page failed: ${error}`);
+    const report = await page.evaluate(() => window.threeReport);
+    await page.screenshot({ path: SHOTS.three });
+    const triangles = report.reduce((n, r) => n + r.triangles, 0);
+    console.log(`Three.js r${await page.evaluate(() => window.threeRevision)}: ${triangles} triangles`);
+    assert.equal(triangles, stats.triangles, "Three.js sees the triangles the app draws");
+    checkColours(
+      "Three.js",
+      report.map((r) => {
+        assert.equal(r.kd, "#ffffff", `Three.js: ${r.name}'s Kd is white, so it doesn't tint the texture`);
+        assert.equal(r.mapColorSpace, "srgb", `Three.js reads ${r.name}'s texture as sRGB`);
+        return { name: r.name, got: r.texel, note: `Kd ${r.kd} x texture (${r.mapColorSpace})` };
+      }),
+      palette,
+    );
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+
+  console.log(`\nSaved ${SHOTS.app}, ${SHOTS.blender} and ${SHOTS.three}`);
 } finally {
   rmSync(tmp, { recursive: true, force: true });
 }
