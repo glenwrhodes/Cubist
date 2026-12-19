@@ -7,6 +7,8 @@ import { buildVoxelGeometry, FACE_SHADE, refreshVoxelMesh } from "../src/view/vo
 import { meshGrid } from "../src/core/mesher";
 import { MESH_VIEW_DIM, setMeshView } from "../src/view/meshLines";
 import { setMirrorPlane } from "../src/view/mirrorPlane";
+import { setGhost } from "../src/view/ghost";
+import { PALETTE } from "../src/core/palette";
 
 describe("buildWorld", () => {
   const grid = starterGrid();
@@ -37,6 +39,24 @@ describe("buildWorld", () => {
   it("starts with the preview cube hidden", () => {
     expect(scene.children).toContain(ghost);
     expect(ghost.visible).toBe(false);
+  });
+
+  it("preview: one cube per cell, sharing one colour; spare cubes hide", () => {
+    const { ghost: g } = buildWorld(new VoxelGrid());
+    setGhost(g, [[-4, 0, 3], [3, 0, 3]], 2);
+    expect(g.visible).toBe(true);
+    const shown = g.children.filter((c) => c.visible);
+    expect(shown.map((c) => c.position.toArray())).toEqual([[-3.5, 0.5, 3.5], [3.5, 0.5, 3.5]]);
+    const fillOf = (i: number) => g.children[i].children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+    expect(fillOf(1).material).toBe(fillOf(0).material);
+    expect(fillOf(0).material.color.getHex()).toBe(new THREE.Color(PALETTE[2]).getHex());
+
+    setGhost(g, [[0, 0, 0]], 2, true);
+    expect(g.children.filter((c) => c.visible)).toHaveLength(1);
+    expect(g.children[0].scale.x).toBeCloseTo(1.06); // paint wraps the block
+
+    setGhost(g, [], 2);
+    expect(g.visible).toBe(false);
   });
 
   it("rebuilds the mesh when the grid changes", () => {

@@ -8,13 +8,32 @@ const floor = (x: number, z: number): Hit => ({ kind: "floor", cell: [x, 0, z] }
 const top = (x: number, y: number, z: number): Hit => ({ kind: "voxel", cell: [x, y, z], normal: [0, 1, 0] });
 
 /** Applies a click and records it, like the app does. */
-function edit(g: VoxelGrid, h: History, tool: Tool, button: number, hit: Hit, color: number) {
-  h.record(applyClick(g, tool, button, hit, color));
+function edit(g: VoxelGrid, h: History, tool: Tool, button: number, hit: Hit, color: number, mirror = false) {
+  h.record(applyClick(g, tool, button, hit, color, mirror));
 }
 
 const snapshot = (g: VoxelGrid) => [...g.voxels()].sort((a, b) => a.x - b.x || a.y - b.y || a.z - b.z);
 
 describe("History", () => {
+  it("undoes and redoes a mirrored click (both blocks) in one step", () => {
+    const g = new VoxelGrid();
+    const h = new History();
+    edit(g, h, "place", 0, floor(-4, 3), 2, true);
+    expect([g.get(-4, 0, 3), g.get(3, 0, 3)]).toEqual([2, 2]);
+    expect(h.undoDepth).toBe(1);
+    h.undo(g);
+    expect(g.size).toBe(0);
+    h.redo(g);
+    expect([g.get(-4, 0, 3), g.get(3, 0, 3)]).toEqual([2, 2]);
+
+    // A mirrored repaint undoes back to each block's own old colour.
+    g.set(3, 0, 3, 5);
+    edit(g, h, "paint", 0, top(-4, 0, 3), 9, true);
+    expect([g.get(-4, 0, 3), g.get(3, 0, 3)]).toEqual([9, 9]);
+    h.undo(g);
+    expect([g.get(-4, 0, 3), g.get(3, 0, 3)]).toEqual([2, 5]);
+  });
+
   it("undoes three placed blocks one by one, then redoes them", () => {
     const g = new VoxelGrid();
     const h = new History();

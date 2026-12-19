@@ -411,11 +411,11 @@ await withApp(async (page) => {
   await key("x");
   assert.equal(await mirror(), true, "X turns mirror on");
   assert.equal(await pressed(), "true", "Mirror button shows pressed");
-  // The preview cube still shows on a cell behind the plane.
+  // The preview shows on a cell behind the plane, and its copy in front.
   const behind = await api(() => window.cubist.floorScreenPos(-4, 3));
   await page.mouse.move(behind.x, behind.y);
   await nextFrame(page);
-  assert.deepEqual(await api(() => window.cubist.preview), [-4, 0, 3], "preview behind the plane");
+  assert.deepEqual(await api(() => window.cubist.previews), [[-4, 0, 3], [3, 0, 3]], "preview and its mirror copy");
   await page.screenshot({ path: "screenshots/e2e-14-mirror-on.png" });
 
   // Orbit round the plane: swing left, then round to look along it from the front.
@@ -427,15 +427,6 @@ await withApp(async (page) => {
   await page.screenshot({ path: "screenshots/e2e-16-mirror-orbit-more.png" });
   assert.equal(await mirror(), true, "orbiting leaves mirror on");
   assert.equal(await api(() => window.cubist.voxelCount), 6, "orbiting didn't edit");
-
-  // Editing isn't mirrored yet: a click places one block.
-  const floor = await api(() => window.cubist.floorScreenPos(-6, 2));
-  assert.ok(floor, "floor (-6, 2) clickable");
-  await page.mouse.click(floor.x, floor.y);
-  await nextFrame(page);
-  assert.equal(await api(() => window.cubist.getVoxel(-6, 0, 2)), 1, "placed at (-6, 0, 2)");
-  assert.equal(await api(() => window.cubist.getVoxel(5, 0, 2)), undefined, "not mirrored yet");
-  assert.equal(await api(() => window.cubist.voxelCount), 7);
 
   // The button turns it off and on; Ctrl+X and a held X don't toggle it.
   const btn = await api(() => window.cubist.mirrorToggleScreenPos());
@@ -452,6 +443,103 @@ await withApp(async (page) => {
   assert.equal(await mirror(), true, "a held X toggles once");
   await key("Shift+X");
   assert.equal(await mirror(), false, "Shift+X works too");
+
+  // With Mirror off, a click places just one block.
+  const floor = await api(() => window.cubist.floorScreenPos(-6, 2));
+  assert.ok(floor, "floor (-6, 2) clickable");
+  await page.mouse.move(floor.x, floor.y);
+  await nextFrame(page);
+  assert.deepEqual(await api(() => window.cubist.previews), [[-6, 0, 2]], "one preview cube with Mirror off");
+  await page.mouse.click(floor.x, floor.y);
+  await nextFrame(page);
+  assert.equal(await api(() => window.cubist.getVoxel(-6, 0, 2)), 1, "placed at (-6, 0, 2)");
+  assert.equal(await api(() => window.cubist.getVoxel(5, 0, 2)), undefined, "no copy with Mirror off");
+  assert.equal(await api(() => window.cubist.voxelCount), 7);
+});
+
+// --- Fresh page: mirrored place, paint and remove, each one undo step -------------
+await withApp(async (page) => {
+  const api = (expr, ...args) => page.evaluate(expr, ...args);
+  const count = () => api(() => window.cubist.voxelCount);
+  const voxel = (x, y, z) => api(([x, y, z]) => window.cubist.getVoxel(x, y, z), [x, y, z]);
+  const pair = (x, y, z) => Promise.all([voxel(x, y, z), voxel(-1 - x, y, z)]);
+  const previews = () => api(() => window.cubist.previews);
+  const undoDepth = () => api(() => window.cubist.undoDepth);
+  const floorPos = (x, z) => api(([x, z]) => window.cubist.floorScreenPos(x, z), [x, z]);
+  const facePos = (x, y, z, f) => api(([x, y, z, f]) => window.cubist.faceScreenPos(x, y, z, f), [x, y, z, f]);
+  const hover = async (p, what) => {
+    assert.ok(p, `${what} is clickable`);
+    await page.mouse.move(p.x, p.y);
+    await nextFrame(page);
+  };
+  const clickAt = async (p, what, button = "left") => {
+    assert.ok(p, `${what} is clickable`);
+    await page.mouse.click(p.x, p.y, { button });
+    await nextFrame(page);
+  };
+  const key = async (combo) => {
+    await page.keyboard.press(combo);
+    await nextFrame(page);
+  };
+  const away = async () => {
+    await page.mouse.move(640, 20);
+    await nextFrame(page);
+  };
+
+  await key("x");
+  assert.equal(await api(() => window.cubist.mirror), true);
+
+  // Place: click floor (-4, 3), get (-4, 0, 3) and (3, 0, 3); one Ctrl+Z undoes both.
+  await clickAt(await floorPos(-4, 3), "floor (-4, 3)");
+  assert.deepEqual(await pair(-4, 0, 3), [1, 1], "blocks at (-4, 0, 3) and (3, 0, 3)");
+  assert.equal(await count(), 8);
+  assert.equal(await undoDepth(), 1, "the pair is one edit");
+  await away();
+  await page.screenshot({ path: "screenshots/e2e-17-mirror-placed.png" });
+  await key("Control+z");
+  assert.deepEqual(await pair(-4, 0, 3), [undefined, undefined], "one undo removed both");
+  assert.equal(await count(), 6);
+  await key("Control+y");
+  assert.deepEqual(await pair(-4, 0, 3), [1, 1], "one redo brought both back");
+
+  // Stack on it: the preview shows both cubes, the click fills both.
+  const top = await facePos(-4, 0, 3, "+y");
+  await hover(top, "top of (-4, 0, 3)");
+  assert.deepEqual(await previews(), [[-4, 1, 3], [3, 1, 3]], "preview on top of both");
+  await page.screenshot({ path: "screenshots/e2e-18-mirror-preview.png" });
+  await clickAt(top, "top of (-4, 0, 3)");
+  assert.deepEqual(await pair(-4, 1, 3), [1, 1], "stacked on both sides");
+
+  // Paint: both blocks of a pair turn sky blue, and the starter's red block takes
+  // its reflection (the green block at x = -1) along with it.
+  await clickAt(await api(() => window.cubist.toolScreenPos("paint")), "Paint tool");
+  await clickAt(await api(() => window.cubist.swatchScreenPos(6)), "sky swatch");
+  const side = await facePos(3, 1, 3, "+y");
+  await hover(side, "top of (3, 1, 3)");
+  assert.deepEqual(await previews(), [[3, 1, 3], [-4, 1, 3]], "paint preview wraps both blocks");
+  await clickAt(side, "top of (3, 1, 3)");
+  assert.deepEqual(await pair(3, 1, 3), [6, 6], "both painted sky");
+  await clickAt(await api(() => window.cubist.swatchScreenPos(9)), "pink swatch");
+  await clickAt(await facePos(0, 0, 0, "+y"), "top of the red block");
+  assert.deepEqual(await pair(0, 0, 0), [9, 9], "red and its reflection (green) both pink");
+  await key("Control+z");
+  assert.deepEqual(await pair(0, 0, 0), [0, 4], "undo restores red and green");
+  await key("Control+y");
+
+  // Paint never creates a copy: the purple block at (3, 0, 2) has nothing at (-4, 0, 2).
+  await clickAt(await facePos(3, 0, 2, "+y"), "top of the purple block");
+  assert.deepEqual(await pair(3, 0, 2), [9, undefined], "lone block painted, no copy made");
+  await away();
+  await page.screenshot({ path: "screenshots/e2e-19-mirror-painted.png" });
+
+  // Remove: right-clicking one side takes its reflection too; undo brings both back.
+  const before = await count();
+  await clickAt(await facePos(-4, 1, 3, "+y"), "top of (-4, 1, 3)", "right");
+  assert.deepEqual(await pair(-4, 1, 3), [undefined, undefined], "removed both");
+  assert.equal(await count(), before - 2);
+  await key("Control+z");
+  assert.deepEqual(await pair(-4, 1, 3), [6, 6], "undo brought both back, still sky");
+  assert.equal(await count(), before);
 });
 
 console.log("e2e: all checks passed");

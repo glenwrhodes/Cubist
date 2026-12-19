@@ -1,5 +1,5 @@
 import { installApi } from "./api";
-import { applyClick, targetCell, type Tool } from "./core/edits";
+import { applyClick, targetCells, type Tool } from "./core/edits";
 import { History } from "./core/history";
 import type { Vec3 } from "./core/mesher";
 import { describeChange, meshStats, type MeshStats } from "./core/meshStats";
@@ -55,7 +55,7 @@ function toggleMeshView(): void {
   readout.update(stats, null);
 }
 
-/** Mirror mode: for now it only shows the plane at x = 0; edits aren't mirrored yet. */
+/** Mirror mode: shows the plane at x = 0, and every edit also acts on the reflected cell. */
 function toggleMirror(): void {
   state.mirror = !state.mirror;
   setMirrorPlane(view.mirrorPlane, state.mirror);
@@ -83,15 +83,16 @@ function redo(): void {
 attachShortcuts({ undo, redo, mesh: toggleMeshView, mirror: toggleMirror });
 
 let pointer: { x: number; y: number } | null = null;
-let preview: Vec3 | null = null;
+/** The cells the preview shows: the target first, then its mirror copy. */
+let previews: Vec3[] = [];
 
 const pick = (x: number, y: number) => pickAt(view.camera, view.canvas, grid, x, y);
 
 // Re-aim the preview every frame, so it follows the camera as well as the pointer.
 view.onFrame(() => {
   const hit = pointer ? pick(pointer.x, pointer.y) : null;
-  preview = hit ? targetCell(grid, state.tool, hit) : null;
-  setGhost(view.ghost, preview, state.color, state.tool === "paint");
+  previews = hit ? targetCells(grid, state.tool, hit, state.mirror) : [];
+  setGhost(view.ghost, previews, state.color, state.tool === "paint");
 });
 
 attachPointerInput(view.canvas, {
@@ -100,11 +101,11 @@ attachPointerInput(view.canvas, {
   click(button, x, y) {
     const hit = pick(x, y);
     if (!hit) return;
-    const changes = applyClick(grid, state.tool, button, hit, state.color);
+    const changes = applyClick(grid, state.tool, button, hit, state.color, state.mirror);
     if (!changes.length) return;
     history.record(changes);
     afterGridChange();
   },
 });
 
-installApi({ grid, view, toolbar, state, history, getPreview: () => preview, getStats: () => stats });
+installApi({ grid, view, toolbar, state, history, getPreviews: () => previews, getStats: () => stats });

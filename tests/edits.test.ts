@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyClick, targetCell } from "../src/core/edits";
+import { applyClick, mirrorCell, targetCell, targetCells } from "../src/core/edits";
 import { VoxelGrid } from "../src/core/grid";
 import type { Hit } from "../src/core/raycast";
 
@@ -53,5 +53,76 @@ describe("targetCell (where the preview shows)", () => {
     expect(targetCell(g, "place", topOfOrigin)).toEqual([0, 1, 0]);
     expect(targetCell(g, "paint", topOfOrigin)).toEqual([0, 0, 0]);
     expect(targetCell(g, "paint", floorHit)).toBeNull();
+  });
+});
+
+describe("mirror", () => {
+  const floorAt = (x: number, z: number): Hit => ({ kind: "floor", cell: [x, 0, z] });
+  const topOf = (x: number, y: number, z: number): Hit => ({ kind: "voxel", cell: [x, y, z], normal: [0, 1, 0] });
+
+  it("reflects across x = 0: x goes to -1 - x, y and z stay", () => {
+    expect(mirrorCell([-4, 2, 3])).toEqual([3, 2, 3]);
+    expect(mirrorCell([3, 2, 3])).toEqual([-4, 2, 3]);
+    expect(mirrorCell([-1, 0, 0])).toEqual([0, 0, 0]); // neighbours across the plane
+    expect(mirrorCell([-16, 0, 0])).toEqual([15, 0, 0]); // grid edge to grid edge
+  });
+
+  it("place: fills the cell and its reflection, as one list of changes", () => {
+    const g = new VoxelGrid();
+    expect(applyClick(g, "place", LEFT, floorAt(-4, 3), 2, true)).toEqual([
+      { cell: [-4, 0, 3], before: undefined, after: 2 },
+      { cell: [3, 0, 3], before: undefined, after: 2 },
+    ]);
+    expect(g.size).toBe(2);
+  });
+
+  it("place: never overwrites a block already sitting in the mirrored cell", () => {
+    const g = new VoxelGrid();
+    g.set(3, 0, 3, 7);
+    expect(applyClick(g, "place", LEFT, floorAt(-4, 3), 2, true)).toEqual([{ cell: [-4, 0, 3], before: undefined, after: 2 }]);
+    expect(g.get(3, 0, 3)).toBe(7);
+  });
+
+  it("paint and remove: also act on the mirrored block, but only if there is one", () => {
+    const g = new VoxelGrid();
+    g.set(-2, 0, 0, 4);
+    g.set(1, 0, 0, 5);
+    expect(applyClick(g, "paint", LEFT, topOf(-2, 0, 0), 9, true)).toEqual([
+      { cell: [-2, 0, 0], before: 4, after: 9 },
+      { cell: [1, 0, 0], before: 5, after: 9 },
+    ]);
+    expect(applyClick(g, "place", RIGHT, topOf(1, 0, 0), 0, true)).toEqual([
+      { cell: [1, 0, 0], before: 9, after: undefined },
+      { cell: [-2, 0, 0], before: 9, after: undefined },
+    ]);
+    // A lone block: paint and remove touch only it, and don't create a copy.
+    g.set(-6, 0, 0, 4);
+    expect(applyClick(g, "paint", LEFT, topOf(-6, 0, 0), 9, true)).toHaveLength(1);
+    expect(applyClick(g, "paint", RIGHT, topOf(-6, 0, 0), 9, true)).toHaveLength(1);
+    expect(g.size).toBe(0);
+  });
+
+  it("does nothing when the click itself has no target, even if the mirror side would", () => {
+    const g = new VoxelGrid();
+    g.set(2, 0, 0, 4);
+    g.set(2, 1, 0, 4); // covers the top of (2, 0, 0), so there's nowhere to place
+    expect(applyClick(g, "place", LEFT, topOf(2, 0, 0), 1, true)).toEqual([]);
+    expect(g.size).toBe(2);
+  });
+
+  it("off: behaves exactly as before", () => {
+    const g = new VoxelGrid();
+    expect(applyClick(g, "place", LEFT, floorAt(-4, 3), 2, false)).toHaveLength(1);
+    expect(g.has(3, 0, 3)).toBe(false);
+  });
+
+  it("targetCells lists what the preview shows: the target, then the copy only where it would land", () => {
+    const g = new VoxelGrid();
+    expect(targetCells(g, "place", floorAt(-4, 3), true)).toEqual([[-4, 0, 3], [3, 0, 3]]);
+    expect(targetCells(g, "place", floorAt(-4, 3), false)).toEqual([[-4, 0, 3]]);
+    g.set(3, 0, 3, 1);
+    expect(targetCells(g, "place", floorAt(-4, 3), true)).toEqual([[-4, 0, 3]]);
+    expect(targetCells(g, "paint", topOf(3, 0, 3), true)).toEqual([[3, 0, 3]]);
+    expect(targetCells(g, "paint", floorAt(0, 0), true)).toEqual([]);
   });
 });

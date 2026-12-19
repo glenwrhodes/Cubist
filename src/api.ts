@@ -18,8 +18,13 @@ export interface CubistApi {
   readonly voxelCount: number;
   /** Palette index at a cell, or undefined if empty. */
   getVoxel(x: number, y: number, z: number): number | undefined;
-  /** The cell the preview cube is showing, or null when hidden. */
+  /** The cell the (first) preview cube is showing, or null when hidden. */
   readonly preview: Vec3 | null;
+  /**
+   * Every cell the preview shows: the target first, then its mirror copy when
+   * Mirror is on and the copy would change something. Empty when hidden.
+   */
+  readonly previews: Vec3[];
   /** The selected tool: "place" or "paint". */
   readonly tool: Tool;
   /** The selected palette index (0–15). */
@@ -44,7 +49,7 @@ export interface CubistApi {
   readonly meshStats: MeshStats;
   /** Client (x, y) of the centre of the Mesh toggle button. */
   meshToggleScreenPos(): Point;
-  /** Whether mirror mode is on (the plane at x = 0 is showing). */
+  /** Whether mirror mode is on: the plane at x = 0 shows, and edits also act on the reflected cell (x → -1 - x). */
   readonly mirror: boolean;
   /** Client (x, y) of the centre of the Mirror toggle button. */
   mirrorToggleScreenPos(): Point;
@@ -70,7 +75,7 @@ export interface ApiDeps {
   toolbar: Toolbar;
   state: { readonly tool: Tool; readonly color: number; readonly meshView: boolean; readonly mirror: boolean };
   history: { readonly undoDepth: number; readonly redoDepth: number };
-  getPreview: () => Vec3 | null;
+  getPreviews: () => readonly Vec3[];
   getStats: () => MeshStats;
 }
 
@@ -88,7 +93,7 @@ const SAMPLES: [number, number][] = (() => {
   return pts.sort((p, q) => Math.hypot(...p) - Math.hypot(...q));
 })();
 
-export function installApi({ grid, view, toolbar, state, history, getPreview, getStats }: ApiDeps): void {
+export function installApi({ grid, view, toolbar, state, history, getPreviews, getStats }: ApiDeps): void {
   /**
    * Projects a world point, then checks a click there would hit what's
    * expected: the canvas (not a panel), and `expect` according to the picker.
@@ -119,7 +124,10 @@ export function installApi({ grid, view, toolbar, state, history, getPreview, ge
     },
     getVoxel: (x, y, z) => grid.get(x, y, z),
     get preview() {
-      return getPreview();
+      return getPreviews()[0] ?? null;
+    },
+    get previews() {
+      return getPreviews().map((c): Vec3 => [c[0], c[1], c[2]]);
     },
     get tool() {
       return state.tool;
