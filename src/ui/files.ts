@@ -1,6 +1,15 @@
 /** Downloads `text` as a file called `name`. */
 export function downloadText(name: string, text: string, type = "application/json"): void {
-  const url = URL.createObjectURL(new Blob([text], { type }));
+  download(name, new Blob([text], { type }));
+}
+
+/** Downloads `bytes` (e.g. a zip) as a file called `name`. */
+export function downloadBytes(name: string, bytes: Uint8Array, type = "application/zip"): void {
+  download(name, new Blob([bytes as Uint8Array<ArrayBuffer>], { type }));
+}
+
+function download(name: string, blob: Blob): void {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = name;

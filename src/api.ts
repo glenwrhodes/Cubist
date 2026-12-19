@@ -67,6 +67,8 @@ export interface CubistApi {
   voxels(): [number, number, number, number][];
   /** Client (x, y) of the centre of the Save button (it downloads model.cubist). */
   saveScreenPos(): Point;
+  /** Client (x, y) of the centre of the Export (OBJ) button (it downloads model.zip with model.obj and model.mtl). */
+  exportScreenPos(): Point;
   /**
    * Client (x, y) of the centre of the Open button. Clicking it (or Ctrl+O)
    * shows the system file picker; in Playwright, catch it with
@@ -204,6 +206,7 @@ export function installApi({ grid, view, toolbar, toast, state, history, getPrev
         .sort((a, b) => a.y - b.y || a.z - b.z || a.x - b.x)
         .map((v): [number, number, number, number] => [v.x, v.y, v.z, v.color]),
     saveScreenPos: () => centreOf(toolbar.saveButton()),
+    exportScreenPos: () => centreOf(toolbar.exportButton()),
     openScreenPos: () => centreOf(toolbar.openButton()),
     openInputSelector: OPEN_INPUT_SELECTOR,
     get message() {

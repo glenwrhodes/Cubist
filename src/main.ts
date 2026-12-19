@@ -6,7 +6,9 @@ import type { Vec3 } from "./core/mesher";
 import { describeChange, meshStats, type MeshStats } from "./core/meshStats";
 import { DEFAULT_COLOR } from "./core/palette";
 import { starterGrid } from "./core/starter";
-import { createOpenInput, downloadText } from "./ui/files";
+import { EXPORT_NAMES, exportObj } from "./core/objExport";
+import { zipStore } from "./core/zip";
+import { createOpenInput, downloadBytes, downloadText } from "./ui/files";
 import { createMeshReadout } from "./ui/meshReadout";
 import { attachShortcuts } from "./ui/shortcuts";
 import { createToast } from "./ui/toast";
@@ -50,6 +52,7 @@ const toolbar = createToolbar(uiRoot, state.tool, state.color, {
   onRedo: () => redo(),
   onOpen: () => openInput.pick(),
   onSave: () => save(),
+  onExport: () => exportModel(),
 });
 
 const toast = createToast(uiRoot);
@@ -59,6 +62,20 @@ const blocks = (n: number) => `${n} ${n === 1 ? "block" : "blocks"}`;
 function save(): void {
   downloadText(SAVE_NAME, serialize(grid));
   toast.show(`Saved ${SAVE_NAME} (${blocks(grid.size)})`);
+}
+
+/** Export OBJ: downloads model.zip holding model.obj and model.mtl. */
+function exportModel(): void {
+  if (grid.size === 0) {
+    toast.show("Nothing to export: the model is empty", "error");
+    return;
+  }
+  const out = exportObj(grid);
+  downloadBytes(EXPORT_NAMES.zip, zipStore([
+    { name: EXPORT_NAMES.obj, data: out.obj },
+    { name: EXPORT_NAMES.mtl, data: out.mtl },
+  ]));
+  toast.show(`Exported ${EXPORT_NAMES.zip} (${out.faces} faces, ${out.triangles} triangles)`);
 }
 
 /**

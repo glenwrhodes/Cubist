@@ -765,6 +765,47 @@ try {
     await message("Couldn't open outside.cubist: block 2 (40, 0, 0) is outside the grid");
     assert.deepEqual(await voxels(), built, "still untouched");
   });
+
+  // --- Fresh page: Export OBJ ----------------------------------------------------------
+  await withApp(async (page) => {
+    const api = (expr, ...args) => page.evaluate(expr, ...args);
+    const message = (text) => page.waitForFunction((t) => window.cubist.message === t, text, { timeout: 5000 });
+    const { faces, triangles } = await api(() => window.cubist.meshStats);
+
+    // The button downloads model.zip with model.obj and model.mtl inside.
+    const pos = await api(() => window.cubist.exportScreenPos());
+    const [download] = await Promise.all([page.waitForEvent("download"), page.mouse.click(pos.x, pos.y)]);
+    assert.equal(download.suggestedFilename(), "model.zip");
+    const zipPath = join(tmp, "model.zip");
+    await download.saveAs(zipPath);
+    const zip = readFileSync(zipPath);
+    assert.equal(zip.readUInt32LE(0), 0x04034b50, "starts with a zip header");
+    assert.equal(zip.readUInt32LE(zip.length - 22), 0x06054b50, "ends with a zip directory");
+    // The files are stored uncompressed, so their text can be read straight out of the zip.
+    const text = zip.toString("latin1");
+    assert.ok(text.includes("model.obj") && text.includes("model.mtl"), "both files are in the zip");
+    const obj = text.slice(text.indexOf("# Cubist OBJ export"), text.indexOf("# Cubist palette"));
+    const faceLines = obj.split("\n").filter((l) => l.startsWith("f "));
+    assert.equal(faceLines.length, faces, "the OBJ has the faces the mesh view counts");
+    assert.ok(obj.includes("mtllib model.mtl"));
+    assert.equal(text.split("newmtl ").length - 1, 16, "one material per palette colour");
+    await message(`Exported model.zip (${faces} faces, ${triangles} triangles)`);
+    await page.mouse.move(640, 20);
+    await nextFrame(page);
+    await page.screenshot({ path: "screenshots/e2e-26-exported.png" });
+
+    // An empty model: a message, and no download.
+    const empty = join(tmp, "empty.cubist");
+    writeFileSync(empty, JSON.stringify({ format: "cubist", version: 1, voxels: [] }));
+    await page.setInputFiles(await api(() => window.cubist.openInputSelector), empty);
+    await page.waitForFunction(() => window.cubist.voxelCount === 0);
+    let downloaded = false;
+    page.once("download", () => (downloaded = true));
+    await page.mouse.click(pos.x, pos.y);
+    await message("Nothing to export: the model is empty");
+    await page.waitForTimeout(300);
+    assert.equal(downloaded, false, "no download for an empty model");
+  });
 } finally {
   rmSync(tmp, { recursive: true, force: true });
 }
