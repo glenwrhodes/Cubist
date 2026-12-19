@@ -24,12 +24,14 @@ export interface CubistApi {
   /** The selected palette index (0–15). */
   readonly color: number;
   /**
-   * Client (x, y) of the centre of one face of cell (x, y, z). Null unless a
-   * click there would really land on that face: not off screen, not under a UI
-   * panel, not facing away from the camera, not hidden behind other blocks.
+   * Client (x, y) of a point where a click lands on one face of the block at
+   * (x, y, z): the face's centre when that's clickable, otherwise the nearest
+   * clickable point on the face (when the centre is behind another block or
+   * under a panel). Null if the block doesn't exist or no part of the face can
+   * be clicked (off screen, facing away from the camera, or fully hidden).
    */
   faceScreenPos(x: number, y: number, z: number, face: Face): Point | null;
-  /** Client (x, y) of the centre of floor cell (x, z). Null unless a click there would land on that cell. */
+  /** Same as faceScreenPos, for empty floor cell (x, z). */
   floorScreenPos(x: number, z: number): Point | null;
   /** Client (x, y) of the centre of palette swatch `color`. */
   swatchScreenPos(color: number): Point;
@@ -58,6 +60,13 @@ const centreOf = (el: HTMLElement): Point => {
 
 const same = (a: Vec3, b: Vec3) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 
+/** Offsets across a face (-0.4 … 0.4 on each axis), nearest the centre first. */
+const SAMPLES: [number, number][] = (() => {
+  const steps = [-4, -3, -2, -1, 0, 1, 2, 3, 4].map((i) => i / 10);
+  const pts = steps.flatMap((a) => steps.map((b): [number, number] => [a, b]));
+  return pts.sort((p, q) => Math.hypot(...p) - Math.hypot(...q));
+})();
+
 export function installApi({ grid, view, toolbar, state, getPreview }: ApiDeps): void {
   /**
    * Projects a world point, then checks a click there would hit what's
@@ -68,6 +77,19 @@ export function installApi({ grid, view, toolbar, state, getPreview }: ApiDeps):
     if (!s || document.elementFromPoint(s.x, s.y) !== view.canvas) return null;
     const hit = pickAt(view.camera, view.canvas, grid, s.x, s.y);
     return hit && expect(hit) ? s : null;
+  };
+
+  /** First clickable point on the square around `centre` that's flat across `axis`, centre first. */
+  const firstClickable = (centre: Vec3, axis: number, expect: (hit: Hit) => boolean): Point | null => {
+    const [a, b] = [0, 1, 2].filter((i) => i !== axis);
+    for (const [da, db] of SAMPLES) {
+      const p: [number, number, number] = [centre[0], centre[1], centre[2]];
+      p[a] += da;
+      p[b] += db;
+      const s = clickable(p, expect);
+      if (s) return s;
+    }
+    return null;
   };
 
   const api: CubistApi = {
@@ -87,13 +109,15 @@ export function installApi({ grid, view, toolbar, state, getPreview }: ApiDeps):
     faceScreenPos(x, y, z, face) {
       const n = FACE_NORMALS[face];
       if (!n) throw new Error(`Unknown face "${face}" (use +x, -x, +y, -y, +z or -z)`);
-      return clickable(
+      if (!grid.has(x, y, z)) return null;
+      return firstClickable(
         [x + 0.5 + n[0] / 2, y + 0.5 + n[1] / 2, z + 0.5 + n[2] / 2],
+        n.findIndex((v) => v !== 0),
         (h) => h.kind === "voxel" && same(h.cell, [x, y, z]) && same(h.normal, n),
       );
     },
     floorScreenPos: (x, z) =>
-      clickable([x + 0.5, 0, z + 0.5], (h) => h.kind === "floor" && same(h.cell, [x, 0, z])),
+      firstClickable([x + 0.5, 0, z + 0.5], 1, (h) => h.kind === "floor" && same(h.cell, [x, 0, z])),
     swatchScreenPos(color) {
       if (!Number.isInteger(color) || color < 0 || color >= PALETTE.length) {
         throw new Error(`No swatch ${color} (use 0–${PALETTE.length - 1})`);

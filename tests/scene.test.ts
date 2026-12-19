@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { GRID_SIZE } from "../src/core/grid";
+import { GRID_SIZE, VoxelGrid } from "../src/core/grid";
 import { starterGrid } from "../src/core/starter";
 import { BACKGROUND, buildWorld } from "../src/view/scene";
-import { FACE_SHADE, refreshVoxelMesh } from "../src/view/voxelMesh";
+import { buildVoxelGeometry, FACE_SHADE, refreshVoxelMesh } from "../src/view/voxelMesh";
+import { meshGrid } from "../src/core/mesher";
 
 describe("buildWorld", () => {
   const grid = starterGrid();
@@ -40,6 +41,29 @@ describe("buildWorld", () => {
     grid.set(3, 1, 2, 5); // on top of the purple block: hides its top, adds 5 faces
     refreshVoxelMesh(voxelMesh, grid);
     expect(voxelMesh.geometry.getAttribute("position").count).toBe((28 + 4) * 4);
+  });
+
+  it("gives every face 0–1 coordinates for the edge line", () => {
+    const uv = voxelMesh.geometry.getAttribute("faceUv");
+    expect(uv.itemSize).toBe(2);
+    expect(uv.count).toBe(voxelMesh.geometry.getAttribute("position").count);
+    expect(Array.from(uv.array.slice(0, 8))).toEqual([0, 0, 1, 0, 1, 1, 0, 1]);
+  });
+
+  it("darkens vertex colours at boxed-in corners", () => {
+    const g = new VoxelGrid();
+    g.set(0, 0, 0, 12); // white block
+    g.set(1, 1, 0, 12); // overhangs its +x top edge
+    const quads = meshGrid(g);
+    const geo = buildVoxelGeometry(quads);
+    const qi = quads.findIndex((q) => q.face === "+y" && q.corners.every((c) => c[1] === 1 && c[0] <= 1));
+    const col = geo.getAttribute("color");
+    const pos = geo.getAttribute("position");
+    const open: number[] = [];
+    const shaded: number[] = [];
+    for (let v = qi * 4; v < qi * 4 + 4; v++) (pos.getX(v) === 1 ? shaded : open).push(col.getX(v));
+    expect(open[0]).toBeCloseTo(open[1]);
+    expect(shaded[0]).toBeLessThan(open[0]);
   });
 
   it("shades tops brightest and sides a step darker", () => {

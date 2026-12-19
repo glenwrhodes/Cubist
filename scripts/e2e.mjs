@@ -162,6 +162,58 @@ await withApp(async (page) => {
   await pickTool("place");
   await click(await facePos(3, 3, 2, "+y"));
   assert.equal(await api(() => window.cubist.getVoxel(3, 4, 2)), 9, "placed in pink");
-
-  console.log("e2e: all checks passed");
 });
+
+// --- Fresh page: screen helpers near blocks, and eight same-colour blocks ----
+await withApp(async (page) => {
+  const api = (expr, ...args) => page.evaluate(expr, ...args);
+  const floorPos = (x, z) => api(([x, z]) => window.cubist.floorScreenPos(x, z), [x, z]);
+  const facePos = (x, y, z, f) => api(([x, y, z, f]) => window.cubist.faceScreenPos(x, y, z, f), [x, y, z, f]);
+  const clickAt = async (p, what) => {
+    assert.ok(p, `${what} is clickable`);
+    await page.mouse.click(p.x, p.y);
+    await nextFrame(page);
+  };
+
+  const green = await api(() => window.cubist.swatchScreenPos(4));
+  await clickAt(green, "green swatch");
+
+  // Regression: from the starting camera, after placing at floor (-4, 3), the
+  // centre of floor (-5, 3) is hidden behind that block's front face, but the
+  // rest of the cell is visible, so the helper must still find a spot on it.
+  await clickAt(await floorPos(-4, 3), "floor (-4, 3)");
+  const beside = await floorPos(-5, 3);
+  assert.ok(beside, "floor (-5, 3) still clickable next to the new block");
+  await page.mouse.move(beside.x, beside.y);
+  await nextFrame(page);
+  assert.deepEqual(await api(() => window.cubist.preview), [-5, 0, 3], "aiming there previews (-5, 0, 3)");
+  await clickAt(beside, "floor (-5, 3)");
+  assert.equal(await api(() => window.cubist.getVoxel(-5, 0, 3)), 4, "placed at (-5, 0, 3)");
+  assert.ok(await facePos(-5, 0, 3, "+y"), "top of (-5, 0, 3) is clickable");
+  // A face of a block that doesn't exist is null, as documented.
+  assert.equal(await facePos(-6, 0, 3, "+y"), null, "no block, no face");
+
+  const cells = [[-4, 3], [-5, 3], [-4, 4], [-5, 4]];
+  // Finish a 2x2x2 cube of eight green blocks: the front row on the floor, then the top layer.
+  await clickAt(await floorPos(-4, 4), "floor (-4, 4)");
+  await clickAt(await floorPos(-5, 4), "floor (-5, 4)");
+  for (const [x, z] of cells) {
+    await clickAt(await facePos(x, 0, z, "+y"), `top of (${x}, 0, ${z})`);
+  }
+  for (const [x, z] of cells) {
+    for (const y of [0, 1]) assert.equal(await api(([x, y, z]) => window.cubist.getVoxel(x, y, z), [x, y, z]), 4);
+  }
+  assert.equal(await api(() => window.cubist.voxelCount), 6 + 8, "eight green blocks");
+  await page.mouse.move(640, 20);
+  await nextFrame(page);
+  await page.screenshot({ path: "screenshots/e2e-8-green-cube.png" });
+
+  // A close crop round the cube, for a look at the edges.
+  const c = await facePos(-5, 1, 4, "+y");
+  await page.screenshot({
+    path: "screenshots/e2e-9-green-cube-close.png",
+    clip: { x: Math.max(0, c.x - 170), y: Math.max(0, c.y - 110), width: 340, height: 260 },
+  });
+});
+
+console.log("e2e: all checks passed");
