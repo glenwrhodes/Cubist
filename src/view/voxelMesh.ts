@@ -57,3 +57,10 @@ export function createVoxelMesh(grid: VoxelGrid): THREE.Mesh {
   mesh.name = "voxels";
   return mesh;
 }
+
+/** Rebuilds the mesh after the grid changes. */
+export function refreshVoxelMesh(mesh: THREE.Mesh, grid: VoxelGrid): void {
+  const old = mesh.geometry;
+  mesh.geometry = buildVoxelGeometry(meshGrid(grid));
+  old.dispose();
+}

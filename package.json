@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "npm run typecheck && npm run test && npm run build",
-    "screenshot": "node scripts/screenshot.mjs"
+    "screenshot": "vite build --logLevel warn && node scripts/screenshot.mjs",
+    "e2e": "vite build --logLevel warn && node scripts/e2e.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"

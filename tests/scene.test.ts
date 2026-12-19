@@ -3,31 +3,43 @@ import * as THREE from "three";
 import { GRID_SIZE } from "../src/core/grid";
 import { starterGrid } from "../src/core/starter";
 import { BACKGROUND, buildWorld } from "../src/view/scene";
-import { FACE_SHADE } from "../src/view/voxelMesh";
+import { FACE_SHADE, refreshVoxelMesh } from "../src/view/voxelMesh";
 
 describe("buildWorld", () => {
-  const scene = buildWorld(starterGrid());
+  const grid = starterGrid();
+  const { scene, voxelMesh, ghost } = buildWorld(grid);
 
   it("uses the dark background", () => {
     expect((scene.background as THREE.Color).getHex()).toBe(BACKGROUND);
   });
 
   it("has a 32-cell floor grid at y = 0", () => {
-    const grid = scene.getObjectByName("floor-grid") as THREE.GridHelper;
+    const floor = scene.getObjectByName("floor-grid") as THREE.GridHelper;
     expect(GRID_SIZE).toBe(32);
-    expect(grid).toBeInstanceOf(THREE.GridHelper);
-    expect(grid.position.y).toBe(0);
+    expect(floor).toBeInstanceOf(THREE.GridHelper);
+    expect(floor.position.y).toBe(0);
   });
 
   it("draws all the voxels as one mesh: 4 vertices and 2 triangles per visible face", () => {
     const meshes = scene.children.filter((c) => c instanceof THREE.Mesh);
-    expect(meshes).toHaveLength(1);
-    const geo = (meshes[0] as THREE.Mesh).geometry;
+    expect(meshes).toEqual([voxelMesh]);
+    const geo = voxelMesh.geometry;
     expect(geo.getAttribute("position").count).toBe(28 * 4);
     expect(geo.getIndex()!.count).toBe(28 * 6);
-    const box = new THREE.Box3().setFromObject(meshes[0]);
+    const box = new THREE.Box3().setFromObject(voxelMesh);
     expect(box.min.toArray()).toEqual([-1, 0, 0]);
     expect(box.max.toArray()).toEqual([4, 2, 3]);
+  });
+
+  it("starts with the preview cube hidden", () => {
+    expect(scene.children).toContain(ghost);
+    expect(ghost.visible).toBe(false);
+  });
+
+  it("rebuilds the mesh when the grid changes", () => {
+    grid.set(3, 1, 2, 5); // on top of the purple block: hides its top, adds 5 faces
+    refreshVoxelMesh(voxelMesh, grid);
+    expect(voxelMesh.geometry.getAttribute("position").count).toBe((28 + 4) * 4);
   });
 
   it("shades tops brightest and sides a step darker", () => {

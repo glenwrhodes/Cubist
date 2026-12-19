@@ -1,15 +1,22 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GRID_SIZE, type VoxelGrid } from "../core/grid";
+import { createGhost } from "./ghost";
 import { createVoxelMesh } from "./voxelMesh";
 
 export const BACKGROUND = 0x1d2230;
 
+export interface World {
+  scene: THREE.Scene;
+  voxelMesh: THREE.Mesh;
+  ghost: THREE.Group;
+}
+
 /**
- * Builds the world without a renderer: background, floor grid and the voxel
- * mesh. Kept separate from the renderer so it can be tested in Node.
+ * Builds the world without a renderer: background, floor grid, voxel mesh and
+ * the (hidden) preview cube. Kept separate from the renderer so it can be tested in Node.
  */
-export function buildWorld(voxels: VoxelGrid): THREE.Scene {
+export function buildWorld(voxels: VoxelGrid): World {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(BACKGROUND);
 
@@ -17,13 +24,22 @@ export function buildWorld(voxels: VoxelGrid): THREE.Scene {
   floor.name = "floor-grid";
   scene.add(floor);
 
-  scene.add(createVoxelMesh(voxels));
-  return scene;
+  const voxelMesh = createVoxelMesh(voxels);
+  const ghost = createGhost();
+  scene.add(voxelMesh, ghost);
+  return { scene, voxelMesh, ghost };
+}
+
+export interface Viewport extends World {
+  camera: THREE.PerspectiveCamera;
+  canvas: HTMLCanvasElement;
+  /** Runs `fn` every frame, before rendering. */
+  onFrame(fn: () => void): void;
 }
 
 /** Mounts a renderer, orbit camera and render loop into `container`. */
-export function mountScene(container: HTMLElement, voxels: VoxelGrid): void {
-  const scene = buildWorld(voxels);
+export function mountScene(container: HTMLElement, voxels: VoxelGrid): Viewport {
+  const world = buildWorld(voxels);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -49,9 +65,13 @@ export function mountScene(container: HTMLElement, voxels: VoxelGrid): void {
   window.addEventListener("resize", resize);
   resize();
 
+  const frameFns: (() => void)[] = [];
   renderer.setAnimationLoop(() => {
     controls.update();
-    renderer.render(scene, camera);
+    for (const fn of frameFns) fn();
+    renderer.render(world.scene, camera);
     document.body.dataset.ready = "1";
   });
+
+  return { ...world, camera, canvas: renderer.domElement, onFrame: (fn) => frameFns.push(fn) };
 }
