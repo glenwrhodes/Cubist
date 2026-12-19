@@ -288,4 +288,100 @@ await withApp(async (page) => {
   assert.equal((await readout()).last, "\u22121 block: \u22126 faces + 2 uncovered = \u22124");
 });
 
+// --- Fresh page: undo and redo ------------------------------------------------
+await withApp(async (page) => {
+  const api = (expr, ...args) => page.evaluate(expr, ...args);
+  const count = () => api(() => window.cubist.voxelCount);
+  const depths = () => api(() => [window.cubist.undoDepth, window.cubist.redoDepth]);
+  const voxel = (x, y, z) => api(([x, y, z]) => window.cubist.getVoxel(x, y, z), [x, y, z]);
+  const floorPos = (x, z) => api(([x, z]) => window.cubist.floorScreenPos(x, z), [x, z]);
+  const facePos = (x, y, z, f) => api(([x, y, z, f]) => window.cubist.faceScreenPos(x, y, z, f), [x, y, z, f]);
+  const clickAt = async (p, what, button = "left") => {
+    assert.ok(p, `${what} is clickable`);
+    await page.mouse.click(p.x, p.y, { button });
+    await nextFrame(page);
+  };
+  const key = async (combo) => {
+    await page.keyboard.press(combo);
+    await nextFrame(page);
+  };
+  const disabled = () =>
+    page.evaluate(() => ["undo", "redo"].map((a) => document.querySelector(`[data-action="${a}"]`).disabled));
+  const away = async () => {
+    await page.mouse.move(640, 20);
+    await nextFrame(page);
+  };
+
+  assert.deepEqual(await depths(), [0, 0], "nothing to undo at first");
+  assert.deepEqual(await disabled(), [true, true], "both buttons disabled at first");
+  await key("Control+z");
+  assert.equal(await count(), 6, "undo with nothing to undo is harmless");
+
+  // Build three blocks: red on the floor, yellow on it, blue on top.
+  const colors = [0, 2, 7];
+  await clickAt(await api(() => window.cubist.swatchScreenPos(0)), "red swatch");
+  await clickAt(await floorPos(-5, 4), "floor (-5, 4)");
+  await clickAt(await api(() => window.cubist.swatchScreenPos(2)), "yellow swatch");
+  await clickAt(await facePos(-5, 0, 4, "+y"), "top of red");
+  await clickAt(await api(() => window.cubist.swatchScreenPos(7)), "blue swatch");
+  await clickAt(await facePos(-5, 1, 4, "+y"), "top of yellow");
+  assert.equal(await count(), 9);
+  assert.deepEqual(await depths(), [3, 0], "three edits to undo (picking colours isn't an edit)");
+  assert.deepEqual(await disabled(), [false, true]);
+  await away();
+  await page.screenshot({ path: "screenshots/e2e-12-three-built.png" });
+
+  // Undo all three one by one: keyboard, button, keyboard.
+  await key("Control+z");
+  assert.equal(await count(), 8, "undo 1: blue gone");
+  assert.equal(await voxel(-5, 2, 4), undefined);
+  await clickAt(await api(() => window.cubist.undoScreenPos()), "Undo button");
+  assert.equal(await count(), 7, "undo 2: yellow gone");
+  await key("Control+z");
+  assert.equal(await count(), 6, "undo 3: red gone");
+  assert.deepEqual(await depths(), [0, 3]);
+  assert.deepEqual(await disabled(), [true, false], "undo disabled, redo enabled");
+  await away();
+  await page.screenshot({ path: "screenshots/e2e-13-all-undone.png" });
+
+  // Redo them back: Ctrl+Y, the button, Ctrl+Shift+Z.
+  await key("Control+y");
+  assert.equal(await count(), 7, "redo 1");
+  await clickAt(await api(() => window.cubist.redoScreenPos()), "Redo button");
+  assert.equal(await count(), 8, "redo 2");
+  await key("Control+Shift+Z");
+  assert.equal(await count(), 9, "redo 3");
+  for (let y = 0; y < 3; y++) assert.equal(await voxel(-5, y, 4), colors[y], `colour of level ${y} restored`);
+  assert.deepEqual(await depths(), [3, 0]);
+
+  // Undoing a repaint brings the old colour back.
+  await clickAt(await api(() => window.cubist.toolScreenPos("paint")), "Paint tool");
+  await clickAt(await api(() => window.cubist.swatchScreenPos(9)), "pink swatch");
+  await clickAt(await facePos(-5, 2, 4, "+y"), "top of blue");
+  assert.equal(await voxel(-5, 2, 4), 9, "painted pink");
+  await key("Control+z");
+  assert.equal(await voxel(-5, 2, 4), 7, "undo: blue again");
+  await key("Control+y");
+  assert.equal(await voxel(-5, 2, 4), 9, "redo: pink again");
+
+  // Undoing a removal brings the block back.
+  await clickAt(await facePos(-5, 2, 4, "+y"), "top of the tower", "right");
+  assert.equal(await count(), 8);
+  await key("Control+z");
+  assert.equal(await count(), 9, "undo brought the removed block back");
+  assert.equal(await voxel(-5, 2, 4), 9);
+
+  // After undoing, a new edit clears the redo stack. Undo once more (the pink
+  // repaint): redo now holds that and the removal just undone above.
+  await key("Control+z");
+  assert.equal(await voxel(-5, 2, 4), 7, "repaint undone");
+  assert.equal(await api(() => window.cubist.redoDepth), 2);
+  await clickAt(await api(() => window.cubist.toolScreenPos("place")), "Place tool");
+  await clickAt(await floorPos(-8, 4), "floor (-8, 4)");
+  assert.equal(await api(() => window.cubist.redoDepth), 0, "new edit cleared redo");
+  assert.deepEqual(await disabled(), [false, true]);
+  await key("Control+y");
+  assert.equal(await voxel(-5, 2, 4), 7, "redo did nothing: the tower top is still blue");
+});
+
 console.log("e2e: all checks passed");

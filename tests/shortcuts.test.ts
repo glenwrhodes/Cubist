@@ -1,0 +1,34 @@
+import { describe, expect, it } from "vitest";
+import { shortcutFor, type KeyPress } from "../src/ui/shortcuts";
+
+const press = (key: string, mods: Partial<KeyPress> = {}): KeyPress => ({
+  key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, repeat: false, ...mods,
+});
+
+describe("shortcutFor", () => {
+  it("Ctrl+Z undoes; Ctrl+Y and Ctrl+Shift+Z redo", () => {
+    expect(shortcutFor(press("z", { ctrlKey: true }))).toBe("undo");
+    expect(shortcutFor(press("y", { ctrlKey: true }))).toBe("redo");
+    // With Shift held the browser reports a capital Z.
+    expect(shortcutFor(press("Z", { ctrlKey: true, shiftKey: true }))).toBe("redo");
+  });
+
+  it("accepts Cmd on a Mac and lets held keys repeat", () => {
+    expect(shortcutFor(press("z", { metaKey: true }))).toBe("undo");
+    expect(shortcutFor(press("z", { ctrlKey: true, repeat: true }))).toBe("undo");
+  });
+
+  it("M toggles the mesh view, but not while held or with a modifier", () => {
+    expect(shortcutFor(press("m"))).toBe("mesh");
+    expect(shortcutFor(press("M", { shiftKey: true }))).toBe("mesh");
+    expect(shortcutFor(press("m", { repeat: true }))).toBeNull();
+    expect(shortcutFor(press("m", { ctrlKey: true }))).toBeNull();
+  });
+
+  it("ignores everything else", () => {
+    expect(shortcutFor(press("z"))).toBeNull();
+    expect(shortcutFor(press("z", { ctrlKey: true, altKey: true }))).toBeNull();
+    expect(shortcutFor(press("y", { ctrlKey: true, shiftKey: true }))).toBeNull();
+    expect(shortcutFor(press("a", { ctrlKey: true }))).toBeNull();
+  });
+});

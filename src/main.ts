@@ -1,10 +1,12 @@
 import { installApi } from "./api";
 import { applyClick, targetCell, type Tool } from "./core/edits";
+import { History } from "./core/history";
 import type { Vec3 } from "./core/mesher";
 import { describeChange, meshStats, type MeshStats } from "./core/meshStats";
 import { DEFAULT_COLOR } from "./core/palette";
 import { starterGrid } from "./core/starter";
 import { createMeshReadout } from "./ui/meshReadout";
+import { attachShortcuts } from "./ui/shortcuts";
 import { createToolbar } from "./ui/toolbar";
 import { setGhost } from "./view/ghost";
 import { attachPointerInput } from "./view/input";
@@ -27,6 +29,7 @@ const currentStats = (): MeshStats => meshStats(grid.size, view.voxelMesh.geomet
 let stats = currentStats();
 
 const readout = createMeshReadout(uiRoot);
+const history = new History();
 
 const toolbar = createToolbar(uiRoot, state.tool, state.color, {
   onTool(tool) {
@@ -38,6 +41,8 @@ const toolbar = createToolbar(uiRoot, state.tool, state.color, {
     toolbar.setColor(color);
   },
   onMeshToggle: () => toggleMeshView(),
+  onUndo: () => undo(),
+  onRedo: () => redo(),
 });
 
 function toggleMeshView(): void {
@@ -48,10 +53,25 @@ function toggleMeshView(): void {
   readout.update(stats, null);
 }
 
-window.addEventListener("keydown", (e) => {
-  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key === "m" || e.key === "M") toggleMeshView();
-});
+/** Everything that follows a change to the grid: an edit, an undo or a redo. */
+function afterGridChange(): void {
+  refreshVoxelMesh(view.voxelMesh, grid);
+  const before = stats;
+  stats = currentStats();
+  readout.update(stats, describeChange(before, stats));
+  if (state.meshView) updateMeshLines(view.meshLines, view.voxelMesh.geometry);
+  toolbar.setHistory(history.undoDepth, history.redoDepth);
+}
+
+function undo(): void {
+  if (history.undo(grid)) afterGridChange();
+}
+
+function redo(): void {
+  if (history.redo(grid)) afterGridChange();
+}
+
+attachShortcuts({ undo, redo, mesh: toggleMeshView });
 
 let pointer: { x: number; y: number } | null = null;
 let preview: Vec3 | null = null;
@@ -73,12 +93,9 @@ attachPointerInput(view.canvas, {
     if (!hit) return;
     const changes = applyClick(grid, state.tool, button, hit, state.color);
     if (!changes.length) return;
-    refreshVoxelMesh(view.voxelMesh, grid);
-    const before = stats;
-    stats = currentStats();
-    readout.update(stats, describeChange(before, stats));
-    if (state.meshView) updateMeshLines(view.meshLines, view.voxelMesh.geometry);
+    history.record(changes);
+    afterGridChange();
   },
 });
 
-installApi({ grid, view, toolbar, state, getPreview: () => preview, getStats: () => stats });
+installApi({ grid, view, toolbar, state, history, getPreview: () => preview, getStats: () => stats });

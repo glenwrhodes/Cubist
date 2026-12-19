@@ -109,6 +109,19 @@ button {
   outline-offset: 2px;
 }
 
+.tool.icon {
+  padding: 9px;
+}
+
+.tool:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.tool:disabled:hover {
+  color: var(--text-dim);
+}
+
 .divider {
   width: 1px;
   margin: 4px 2px;

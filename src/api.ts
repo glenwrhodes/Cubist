@@ -44,6 +44,14 @@ export interface CubistApi {
   readonly meshStats: MeshStats;
   /** Client (x, y) of the centre of the Mesh toggle button. */
   meshToggleScreenPos(): Point;
+  /** How many edits can be undone. */
+  readonly undoDepth: number;
+  /** How many undone edits can be redone. */
+  readonly redoDepth: number;
+  /** Client (x, y) of the centre of the Undo button (it's disabled when undoDepth is 0). */
+  undoScreenPos(): Point;
+  /** Client (x, y) of the centre of the Redo button (it's disabled when redoDepth is 0). */
+  redoScreenPos(): Point;
 }
 
 declare global {
@@ -57,6 +65,7 @@ export interface ApiDeps {
   view: Viewport;
   toolbar: Toolbar;
   state: { readonly tool: Tool; readonly color: number; readonly meshView: boolean };
+  history: { readonly undoDepth: number; readonly redoDepth: number };
   getPreview: () => Vec3 | null;
   getStats: () => MeshStats;
 }
@@ -75,7 +84,7 @@ const SAMPLES: [number, number][] = (() => {
   return pts.sort((p, q) => Math.hypot(...p) - Math.hypot(...q));
 })();
 
-export function installApi({ grid, view, toolbar, state, getPreview, getStats }: ApiDeps): void {
+export function installApi({ grid, view, toolbar, state, history, getPreview, getStats }: ApiDeps): void {
   /**
    * Projects a world point, then checks a click there would hit what's
    * expected: the canvas (not a panel), and `expect` according to the picker.
@@ -143,6 +152,14 @@ export function installApi({ grid, view, toolbar, state, getPreview, getStats }:
       return { ...getStats() };
     },
     meshToggleScreenPos: () => centreOf(toolbar.meshButton()),
+    get undoDepth() {
+      return history.undoDepth;
+    },
+    get redoDepth() {
+      return history.redoDepth;
+    },
+    undoScreenPos: () => centreOf(toolbar.undoButton()),
+    redoScreenPos: () => centreOf(toolbar.redoButton()),
   };
   Object.defineProperty(window, "cubist", { value: Object.freeze(api), writable: false, configurable: false });
 }
