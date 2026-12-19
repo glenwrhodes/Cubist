@@ -17,3 +17,12 @@ export const PALETTE: readonly number[] = [
   0x555b6b, // 14 dark grey
   0x262833, // 15 ink
 ];
+
+/** Display names, same order as PALETTE. */
+export const PALETTE_NAMES: readonly string[] = [
+  "Red", "Orange", "Yellow", "Lime", "Green", "Teal", "Sky", "Blue",
+  "Purple", "Pink", "Brown", "Tan", "White", "Light grey", "Dark grey", "Ink",
+];
+
+/** Colour new blocks start with. */
+export const DEFAULT_COLOR = 1;

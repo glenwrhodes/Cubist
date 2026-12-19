@@ -1,5 +1,10 @@
 :root {
   --bg: #1d2230;
+  --panel: rgba(18, 22, 34, 0.88);
+  --panel-edge: rgba(255, 255, 255, 0.08);
+  --text: #e9ecf5;
+  --text-dim: #8f97b3;
+  --accent: #3a4466;
 }
 
 html,
@@ -8,6 +13,8 @@ body {
   height: 100%;
   overflow: hidden;
   background: var(--bg);
+  font-family: system-ui, "Segoe UI", Roboto, sans-serif;
+  color: var(--text);
 }
 
 #viewport {
@@ -17,4 +24,92 @@ body {
 
 #viewport canvas {
   display: block;
+}
+
+#ui {
+  position: fixed;
+  inset: 0;
+  pointer-events: none; /* only the panels catch the pointer */
+}
+
+.panel {
+  position: absolute;
+  pointer-events: auto;
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+  border: 0;
+}
+
+/* Tools: top left. */
+.tools {
+  top: 16px;
+  left: 16px;
+}
+
+.tool {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px 9px 11px;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-dim);
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.tool svg {
+  width: 22px;
+  height: 22px;
+}
+
+.tool:hover {
+  color: var(--text);
+}
+
+.tool[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--text);
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.3);
+}
+
+/* Palette: bottom centre. Chunky swatches with a darker lower lip, like the block sides. */
+.palette {
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.swatch {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  background: var(--swatch);
+  box-shadow: inset 0 -6px 0 rgba(0, 0, 0, 0.28);
+  transition: transform 0.08s ease-out;
+}
+
+.swatch:hover {
+  transform: translateY(-2px);
+}
+
+.swatch[aria-pressed="true"] {
+  transform: translateY(-5px);
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+button:focus-visible {
+  outline: 3px solid #9fc2ff;
+  outline-offset: 2px;
 }
